@@ -182,6 +182,33 @@ GPS සහ කැමරාව වැඩ කරන්න **HTTPS** අනිව�
 දුර වෙනස් වෙනවා හැබැයි ඩයිනොසර් තැන (anchor එක) වෙනස් නොවෙන්න ඕනේ —
 panel එකේ anchor coordinates වෙනස් නොවෙන බව බලන්න.
 
+## 🎬 Tour Studio (Creator app)
+
+**`studio.html`** — event එක හදන creator app එක. Player එක (user UI) වෙනමයි,
+මේක organizer ට. කරන්නේ මෙච්චරයි:
+
+1. **Tour සැකසුම්** — නම/id, මූල ස්ථානය (📍 GPS බොත්තමෙන්), සිතියම් රූපය +
+   GPS bounds (හෝ auto).
+2. **Stops** — හැම stop එකකටම 📍 GPS pin (lat/lon), GLB model, ඡායාරූපය,
+   🔊 සතාගේ හඬ, 🎙️ විස්තර හඬ, විස්තර පෙළ, 🔗 link. GLB preview එකෙන්
+   ඇත්ත ප්‍රමාණයයි හිස දිශාවයි (0/90/-90/180°) බලන්න පුළුවන්.
+3. **🚀 Publish** — files Supabase Storage එකේ `tour-assets` bucket එකට,
+   config එක `tours` table එකට save වෙනවා.
+4. **Printable QR** — print කරලා තැන් වල තියන්න. Scan කළාම player එක
+   `?t=TOUR_ID` එකෙන් ඇරෙනවා, ඒ tour එකේ config එක Supabase එකෙන්
+   load වෙනවා (`js/tour-remote.js`).
+
+GitHub විදිහත් තියෙනවා: Studio එකෙන් **`config.js` download** කරලා, GLB
+files `Models/` වලටයි media `Media/` වලටයි upload කරන්න.
+
+> Supabase project එක: `wonderlab.app` (organization එකේ free limit එක
+> නිසා අලුත් project එකක් වෙනුවට මේකේ වෙනම `tours` table එකයි
+> `tour-assets` bucket එකයි හැදුවා). සම්බන්ධතාවය `js/supabase-config.js`
+> එකේ (publishable key එක — browser එකේ public වෙන්න හදපු එක; RLS
+> policies වලින් ආරක්ෂාව). වෙනම project එකකට ගන්න ඕනේ නම් පැරණි
+> project එකක් pause කරලා අලුත් එක හදලා, එතනත් මේ schema එක run කරලා
+> `supabase-config.js` එකේ url/key එක අලුත් කරන්න විතරයි ඕනේ.
+
 ## ගොනු ව්‍යුහය
 
 ```
@@ -192,6 +219,11 @@ js/dino.js          — procedural ඩයිනොසර් මොඩල් 4ක
 Models/triceratop.glb — real GLB මොඩලය (animations එක්ක)
 Media/                  — ඡායාරූප, හඬ, සිතියම් රූප (event එකේ stops වලට)
 js/app.js           — GPS, compass, anchoring ගණනයන් සියල්ල
+studio.html           — Tour Studio creator app එක (stops/publish/QR)
+js/studio.js          — Studio logic එක (Supabase publish, QR, preview)
+js/supabase-config.js — Supabase url + publishable key එක
+js/tour-remote.js     — ?t=TOUR_ID එකෙන් remote tour config එක load කරනවා
+js/vendor/qrcode.min.js — QR සදහා
 js/vendor/three.min.js — Three.js r128
 js/vendor/GLTFLoader.js — GLB loader එක
 ```
