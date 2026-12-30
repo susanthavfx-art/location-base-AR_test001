@@ -9,7 +9,7 @@ config location එකෙන් බටහිරට 278°, මීටර් 14ක�
 (දිග ≈ 9 m, උස ≈ 3 m) සිටුවලා තියෙනවා. 👤 බොත්තමෙන් 6ft (1.83 m)
 මනුස්සයෙක් ඩයිනොසර් ළඟ පෙන්වලා උස සසඳන්න පුළුවන්.
 
-ඇත්ත (real) මොඩලය GLB file එකකින් එනවා: **`Models/triceratops_-_dinosaur_-_low_poly.glb`**
+ඇත්ත (real) මොඩලය GLB file එකකින් එනවා: **`Models/triceratop.glb`**
 (GLB එක upload කරපු ගමන් ඒකම පෙන්වනවා, animations එක්ක). File එක
 නැත්නම් procedural Triceratops එක තාවකාලිකව පෙන්වනවා.
 
@@ -67,10 +67,10 @@ config location එකෙන් බටහිරට 278°, මීටර් 14ක�
 
 ```js
 { species: 'trike', name: 'Triceratops', color: 0xe0a458, bearingDeg: 278,
-  distanceM: 14, glb: 'Models/triceratops_-_dinosaur_-_low_poly.glb', targetLengthM: 9.0, maxHeightM: 3.8 }
+  distanceM: 14, glb: 'Models/triceratop.glb', targetLengthM: 9.0, maxHeightM: 3.8 }
 ```
 
-GLB එක දාන හැටි: file එක repo එකේ **`Models/triceratops_-_dinosaur_-_low_poly.glb`** කියන
+GLB එක දාන හැටි: file එක repo එකේ **`Models/triceratop.glb`** කියන
 නමින්ම (අකුරු case එකත් එක්කම) upload කරන්න. GLB එකේ animations
 (Idle / Eat / Roar / …) තියෙනවා නම්, පහළ කාඩ් එකේ 🎬 බොත්තම් වලින්
 ඒවා තේරන්න පුළුවන්. Draco compressed GLB එකක් නම් decoder ඕනේ —
@@ -122,7 +122,7 @@ index.html          — UI එක (video, canvas, HUD, compass, toolbar, panel)
 css/style.css       — screen layout එක, mobile safe-area
 js/config.js        — ස්ථානය, models, සැකසුම්
 js/dino.js          — procedural ඩයිනොසර් මොඩල් 4ක් + 6ft මනුස්ස reference එක
-Models/triceratops_-_dinosaur_-_low_poly.glb — real GLB මොඩලය (animations එක්ක)
+Models/triceratop.glb — real GLB මොඩලය (animations එක්ක)
 js/app.js           — GPS, compass, anchoring ගණනයන් සියල්ල
 js/vendor/three.min.js — Three.js r128
 js/vendor/GLTFLoader.js — GLB loader එක
