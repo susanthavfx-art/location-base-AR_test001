@@ -130,7 +130,13 @@
       linkLabel: m.linkLabel || null,
       checkRadiusM: m.checkRadiusM || 0,
       lat: (m.lat != null ? m.lat : null),
-      lon: (m.lon != null ? m.lon : null)
+      lon: (m.lon != null ? m.lon : null),
+      animClip: m.animClip || null,
+      animKeys: m.animKeys || null,
+      boardImage: m.boardImage || null,
+      boardText: m.boardText || null,
+      boardColor: m.boardColor || null,
+      boardWidthM: m.boardWidthM || 0
     };
     });
   }
@@ -306,6 +312,7 @@
     dinos.push(entry);
 
     if (spec.glb) loadGLBModel(spec, model, fallback, entry);
+    else if (spec.boardImage || spec.boardText) loadBoard(spec, model, fallback, entry);
     return entry;
   }
 
@@ -377,6 +384,68 @@
       x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, z: A.z + (B.z - A.z) * f,
       rot: A.rot + (B.rot - A.rot) * f, scale: A.scale + (B.scale - A.scale) * f
     };
+  }
+  // ---------- බෝඩ් එක: animated PNG/GIF image එක හරි text එක හරි තැනක තියනවා ----------
+  function drawBoardTextCanvas(ctx, W, H, m) {
+    ctx.clearRect(0, 0, W, H);
+    var text = String((m && m.boardText) || '');
+    if (!text) return;
+    var size = 150;
+    ctx.font = '800 ' + size + 'px Arial, sans-serif';
+    while (ctx.measureText(text).width > W - 40 && size > 24) { size -= 8; ctx.font = '800 ' + size + 'px Arial, sans-serif'; }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(size / 8, 6);
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, W / 2, H / 2);
+    ctx.fillStyle = (m && m.boardColor) || '#ffd23f';
+    ctx.fillText(text, W / 2, H / 2);
+  }
+  function drawBoardImageCanvas(ctx, W, H, img) {
+    if (!img) return;
+    ctx.clearRect(0, 0, W, H);
+    var iw = img.naturalWidth || img.width || W;
+    var ih = img.naturalHeight || img.height || H;
+    if (!iw || !ih) return;
+    var sc = Math.min(W / iw, H / ih);
+    var dw = iw * sc, dh = ih * sc;
+    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+  function loadBoard(spec, model, fallback, entry) {
+    var W = 640, H = 320;
+    var canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var tex = new THREE.CanvasTexture(canvas);
+    var bw = Math.max(+spec.boardWidthM || 4, 0.5);
+    var bh = bw * H / W;
+    var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), mat);
+    mesh.position.y = bh / 2;
+    var img = null;
+    function drawImage() {
+      drawBoardImageCanvas(ctx, W, H, img);
+      tex.needsUpdate = true;
+    }
+    if (spec.boardImage) {
+      img = new Image();
+      img.onload = function () { drawImage(); };
+      img.src = spec.boardImage;
+      entry.boardImg = img;
+      entry.boardDraw = drawImage;
+    } else {
+      drawBoardTextCanvas(ctx, W, H, spec);
+      tex.needsUpdate = true;
+    }
+    model.group.remove(fallback.group);
+    model.group.add(mesh);
+    model.loaded = true;
+    model.height = bh;
+    entry.heightM = bh;
+    model.radius = Math.max(bw * 0.4, 1.2);
+    entry.boardMesh = mesh;
+    refreshAnimBar();
+    updateFocusCard();
   }
   function loadGLBModel(spec, model, fallback, entry) {
     if (!THREE.GLTFLoader) return;
@@ -524,6 +593,7 @@
         d.animG.scale.set(kScale, kScale, kScale);
       }
       d.group.visible = dist <= RADIUS_M;
+      if (d.group.visible && d.boardImg && d.boardDraw) { try { d.boardDraw(); } catch (e) {} }
       d.dino.update(t, i === selected && d.group.visible, dt);
     }
     updateHumanRef(t);
