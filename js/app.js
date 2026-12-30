@@ -91,7 +91,12 @@
       name: m.name || m.species || 'Dino',
       color: m.color == null ? 0x7fb069 : m.color,
       bearingDeg: m.bearingDeg || 0,
-      distanceM: m.distanceM == null ? 18 : m.distanceM
+      distanceM: m.distanceM == null ? 18 : m.distanceM,
+      yawDeg: (m.yawDeg == null ? null : m.yawDeg),
+      glb: m.glb || null,
+      targetLengthM: m.targetLengthM || 0,
+      maxHeightM: m.maxHeightM || 0,
+      glbYawDeg: m.glbYawDeg || 0
     };
   });
   var dinos = [];           // {dino, group, anchor, name, species, color, distance, bearing}
@@ -166,22 +171,70 @@
     selected = -1;
   }
 
+  // ---------- මොඩලය හදනයි (GLB හෝ procedural fallback) ----------
+  function friendlyAnimLabel(name) {
+    var n = String(name || '').toLowerCase();
+    if (n.indexOf('idle') >= 0 || n.indexOf('rest') >= 0 || n.indexOf('stand') >= 0) return '🧍 Idle';
+    if (n.indexOf('eat') >= 0 || n.indexOf('graze') >= 0 || n.indexOf('feed') >= 0) return '🌿 Eat';
+    if (n.indexOf('roar') >= 0 || n.indexOf('howl') >= 0 || n.indexOf('scream') >= 0 || n.indexOf('attack') >= 0 || n.indexOf('call') >= 0 || n.indexOf('bite') >= 0) return '🦁 Roar';
+    if (n.indexOf('walk') >= 0 || n.indexOf('run') >= 0 || n.indexOf('move') >= 0) return '🚶 Walk';
+    if (n.indexOf('sleep') >= 0) return '💤 Sleep';
+    if (n.indexOf('tail') >= 0) return '🌀 Tail';
+    if (n.indexOf('head') >= 0) return '🫨 Head';
+    return '🎬 ' + name;
+  }
+
   function addDino(spec) {
     if (!state.baseLoc) return null;
-    var created = window.DinoFactory.create(spec.species, { name: spec.name, color: spec.color });
     // ★ anchor එක මෙතනදී එකවරක් හදලා lock කරනවා — ඊට පස්සේ කිසිදා වෙනස් වෙන්නේ නැහැ
     var anchor = offsetPos(state.baseLoc, spec.bearingDeg, spec.distanceM);
     // ★ හිස දිශාවත් anchor එක වගේම එකවරක් lock කරනවා. මොඩලය හිස +X:
     //   rotation.y = (90 − faceDeg) විට හිස faceDeg compass දිශාවට යනවා.
-    //   faceDeg නොදුන්නොත් මූලයේ සිට profile එක පේන සේ (bearing+90) ගන්නවා.
     var faceDeg = (spec.yawDeg == null ? norm360(spec.bearingDeg + 90) : spec.yawDeg);
     var fixedYawRad = (90 - faceDeg) * DEG + dinos.length * 0.12;
-    created.group.userData.dinoIndex = dinos.length;
-    created.group.rotation.y = fixedYawRad;
-    worldGroup.add(created.group);
+
+    var holder = new THREE.Group();          // world එකේ තියෙන group එක (anchor තැන)
+    var fallback = window.DinoFactory.create(spec.species, { name: spec.name, color: spec.color });
+    holder.add(fallback.group);               // GLB එනතුරු procedural මොඩලය පෙන්වනවා
+
+    var model = {
+      group: holder,
+      species: spec.species,
+      height: fallback.height || 3,
+      radius: fallback.radius || 2.5,
+      color: spec.color,
+      clipNames: [],
+      activeClip: null,
+      mixer: null,
+      actions: {},
+      glbRing: null,
+      loaded: false,
+      setAnimation: function (name) {
+        if (!this.mixer || !this.actions[name]) return;
+        var cur = this.activeClip ? this.actions[this.activeClip] : null;
+        var next = this.actions[name];
+        if (cur && cur !== next) cur.fadeOut(0.3);
+        next.reset(); next.setLoop(THREE.LoopRepeat, Infinity); next.fadeIn(0.3); next.play();
+        this.activeClip = name;
+        refreshAnimBar();
+      },
+      update: function (t, focused, dt) {
+        if (this.mixer) this.mixer.update(dt || 0.016);
+        else fallback.update(t, focused);
+        if (this.glbRing) {
+          var target = focused ? 0.9 : 0;
+          this.glbRing.material.opacity += (target - this.glbRing.material.opacity) * 0.12;
+        }
+      }
+    };
+
+    holder.userData.dinoIndex = dinos.length;
+    holder.rotation.y = fixedYawRad;
+    worldGroup.add(holder);
+
     var entry = {
-      dino: created,
-      group: created.group,
+      dino: model,
+      group: holder,
       anchor: anchor,
       name: spec.name,
       species: spec.species,
@@ -190,12 +243,97 @@
       distanceM: spec.distanceM,
       faceDeg: faceDeg,
       fixedYawRad: fixedYawRad,
-      heightM: created.height || 0,
+      heightM: model.height,
       distance: Infinity,
       bearing: 0
     };
     dinos.push(entry);
+
+    if (spec.glb) loadGLBModel(spec, model, fallback, entry);
     return entry;
+  }
+
+  // GLB එක load කරලා ඇත්ත ප්‍රමාණයට (දිග/උස) scale කරලා, පොළොවෙහි තියලා,
+  // animations බොත්තම් වලට හදනවා. Load fail නම් procedural fallback එක එහෙමම තියෙනවා.
+  function loadGLBModel(spec, model, fallback, entry) {
+    if (!THREE.GLTFLoader) return;
+    var loader = new THREE.GLTFLoader();
+    loader.load(spec.glb, function (gltf) {
+      var scene = gltf.scene;
+      scene.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+      var box = new THREE.Box3().setFromObject(scene);
+      var size = box.getSize(new THREE.Vector3());
+      var center = box.getCenter(new THREE.Vector3());
+      var len = Math.max(size.x, size.z) || 1;
+      var s = spec.targetLengthM ? spec.targetLengthM / len : 1;
+      var maxH = spec.maxHeightM || 3.8;
+      if (size.y * s > maxH) s = maxH / size.y;
+      scene.position.set(-center.x, -box.min.y, -center.z);   // මැද + පොළොවෙහි (y=0)
+      var wrap = new THREE.Group();
+      wrap.add(scene);
+      wrap.scale.set(s, s, s);
+      wrap.rotation.y = (spec.glbYawDeg || 0) * DEG;
+
+      // පොළොවේ සෙවණැලි කවය + තේරූ වළල්ල (holder එකේ, world මීටර් වලින්)
+      var baseR = Math.max(len * s * 0.42, 1.2);
+      var shadow = new THREE.Mesh(new THREE.CircleGeometry(baseR, 32),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.02;
+      model.group.add(shadow);
+      var ring = new THREE.Mesh(new THREE.RingGeometry(baseR * 1.05, baseR * 1.22, 44),
+        new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      model.group.add(ring);
+      model.glbRing = ring;
+
+      model.group.remove(fallback.group);
+      model.group.add(wrap);
+      model.loaded = true;
+      model.height = size.y * s;
+      entry.heightM = model.height;
+      model.radius = Math.max(Math.min(size.x, size.z) * s * 0.6, 1.2);
+
+      var clips = gltf.animations || [];
+      if (clips.length && THREE.AnimationMixer) {
+        model.mixer = new THREE.AnimationMixer(scene);
+        clips.forEach(function (clip, idx) {
+          var nm = clip.name || ('clip' + idx);
+          model.clipNames.push(nm);
+          model.actions[nm] = model.mixer.clipAction(clip);
+        });
+        var def = model.clipNames[0];
+        for (var i = 0; i < model.clipNames.length; i++) {
+          if (/idle|rest|stand/i.test(model.clipNames[i])) { def = model.clipNames[i]; break; }
+        }
+        model.setAnimation(def);
+      }
+      refreshAnimBar();
+      updateFocusCard();
+      updateLocReadout();
+    }, undefined, function (err) {
+      if (window.console) console.warn('GLB load failed, procedural fallback පාවිච්චි කරනවා:', spec.glb, err);
+    });
+  }
+
+  // Animation තේරීමේ බොත්තම් (Idle / Eat / Roar / …) — GLB එකේ clips අනුව හදනවා
+  function refreshAnimBar() {
+    var bar = $('animBar'), wrap = $('animButtons');
+    if (!bar || !wrap) return;
+    var d = (selected >= 0 && selected < dinos.length) ? dinos[selected] : null;
+    if (!d || !d.dino.clipNames || !d.dino.clipNames.length) { bar.hidden = true; return; }
+    wrap.innerHTML = '';
+    d.dino.clipNames.forEach(function (name) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'anim-btn' + (name === d.dino.activeClip ? ' active' : '');
+      b.textContent = friendlyAnimLabel(name);
+      b.title = name;
+      b.addEventListener('click', function () { d.dino.setAnimation(name); });
+      wrap.appendChild(b);
+    });
+    bar.hidden = false;
   }
 
   function placeDinos() {
@@ -226,7 +364,7 @@
       //   ඉදිරිය/පැත්ත/පිටුපස දැකීමෙන් වටේ ඇවිදින හැඟීම ලැබෙනවා.
       d.group.rotation.y = d.fixedYawRad;
       d.group.visible = dist <= RADIUS_M;
-      d.dino.update(t, i === selected && d.group.visible);
+      d.dino.update(t, i === selected && d.group.visible, dt);
     }
     updateHumanRef(t);
   }
@@ -522,6 +660,7 @@
         (d.distance > RADIUS_M ? ' · තව මීටර් ' + fmt(d.distance - RADIUS_M, 0) + 'ක් ළඟට එන්න' : '');
     }
     hintEl.textContent = 'ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න';
+    refreshAnimBar();
   }
 
   function escapeHtml(s) {

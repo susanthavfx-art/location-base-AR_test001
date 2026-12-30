@@ -13,8 +13,14 @@
 //             මූලයේ සිට පැත්තෙන් (profile) පේන සේ තෝරනවා.
 //             මේක එකවරක් lock වෙනවා; ඔබ වටේ ඇවිද්දට මොඩලය
 //             ඔබ දිහා හැරෙන්නේ නැහැ — ඇත්තටම වටේ බලන්න පුළුවන්.
-// ප්‍රමාණයන් ඇත්ත මීටර් වලින්: T-Rex උස ≈ 3.8 m, මනුස්සයා 6ft = 1.83 m
-// (👤 බොත්තමෙන් උස සසඳන්න පුළුවන්).
+//
+// ★ GLB මොඩලය (real model):
+//   glb: 'Models/triceratops.glb' — GLB file එක repo එකේ Models/
+//   folder එකට ඒ නමින්ම upload කරන්න. File එක නැත්නම් / load
+//   fail නම්, species අනුව procedural මොඩලය තාවකාලිකව පෙන්වනවා.
+//   targetLengthM / maxHeightM: ඇත්ත ප්‍රමාණයට auto-scale කරනවා
+//   (Triceratops: දිග ≈ 9 m, උස ≈ 3 m — chart එකේ විදිහට).
+//   glbYawDeg: GLB එකේ හිස වැරදි පැත්තට නම් 90 / -90 / 180 දාන්න.
 // ============================================================
 window.DINO_CONFIG = {
   // Yakkaduwa Temple junction, Temple Rd, Ja-Ela
@@ -27,8 +33,19 @@ window.DINO_CONFIG = {
   smooth: 0.22,         // GPS smoothing අධිෂ්ඨානය (accuracy අනුව හැඩගස්සනවා)
 
   models: [
-    // Temple junction එකේ සිට බටහිරට (278°) මීටර් 14ක් — පාර දිහා බලද්දී
-    // හරියටම ඉදිරියේ පේන තැන. උස ≈ 3.8 m, දිග ≈ 10 m (ඇත්ත T-Rex එකෙක්).
-    { species: 'rex', name: 'T-Rex', color: 0x7fb069, bearingDeg: 278, distanceM: 14, yawDeg: 8 }
+    // Temple junction එකෙන් බටහිරට (278°) මීටර් 14ක්, ඇත්ත ප්‍රමාණයෙන්
+    // (දිග 9 m / උස ~3 m). Animations: Idle / Eat / Roar … බොත්තම් වලින්.
+    {
+      species: 'trike',
+      name: 'Triceratops',
+      color: 0xe0a458,
+      bearingDeg: 278,
+      distanceM: 14,
+      yawDeg: 8,
+      glb: 'Models/triceratops.glb',
+      targetLengthM: 9.0,
+      maxHeightM: 3.8,
+      glbYawDeg: 0
+    }
   ]
 };
