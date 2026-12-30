@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#0b1d12">
   <title>ඔබේ වීදියේ ඩයිනොසර් — Location AR</title>
-  <link rel="stylesheet" href="css/style.css?v=20261230-9">
+  <link rel="stylesheet" href="css/style.css?v=20261230-10">
 </head>
 <body>
   <div id="app">
@@ -34,24 +34,33 @@
 
     <!-- තේරූ ඩයිනොසර් තොරතුරු -->
     <div id="focusCard">
-      <img id="focusImg" alt="" hidden>
       <div id="focusName">ඩයිනොසර් තෝරන්න</div>
       <div id="focusMeta">දුර — · දිශාව — ·</div>
-      <div id="focusDesc" hidden></div>
       <div id="focusVisited"></div>
-      <div id="focusMedia" hidden>
-        <button id="btnImage" class="media-btn" type="button">🖼️ ඡායාරූපය</button>
-        <button id="btnAudio" class="media-btn" type="button">🔊 සතාගේ හඬ</button>
-        <button id="btnVoice" class="media-btn" type="button">🎙️ විස්තරය අහන්න</button>
-        <a id="focusLink" class="media-btn disabled" href="#" target="_blank" rel="noopener">🔗 <span id="focusLinkLabel">තව දැනගන්න</span></a>
-      </div>
       <div id="focusHint">ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න</div>
-      <div id="animBar" hidden>
-        <div id="animTitle">🎬 Animation:</div>
-        <div id="animButtons"></div>
-      </div>
       <div class="next-row">
         <button id="btnNextStop" class="media-btn" type="button" hidden>➡️ ඊළඟ stop එකට යන්න</button>
+      </div>
+    </div>
+
+    <!-- දකුණු පැත්තේ පුංචි icon පේළිය (WebAR01 වගේ): tap කළාම popup එක එනවා -->
+    <div id="iconRail" hidden>
+      <button id="icText" class="rail-btn ic-text" type="button" title="විස්තරය" hidden>📝</button>
+      <button id="icImage" class="rail-btn ic-photo" type="button" title="ඡායාරූපය" hidden>🖼️</button>
+      <button id="icAudio" class="rail-btn ic-sound" type="button" title="සතාගේ හඬ" hidden>🔊</button>
+      <button id="icVoice" class="rail-btn ic-voice" type="button" title="විස්තර හඬ" hidden>🎙️</button>
+      <a id="icLink" class="rail-btn ic-link" href="#" target="_blank" rel="noopener" title="තව දැනගන්න" hidden>🔗</a>
+      <button id="icAnim" class="rail-btn ic-anim" type="button" title="Animation" hidden>🎬</button>
+    </div>
+
+    <!-- icon එකක් tap කළාම එන popup box එක -->
+    <div id="mediaPopup" hidden>
+      <div id="popupCard">
+        <div class="popup-head">
+          <span id="popupTitle"></span>
+          <button id="popupClose" type="button" title="වහන්න">✖</button>
+        </div>
+        <div id="popupBody"></div>
       </div>
     </div>
 
@@ -151,6 +160,6 @@
   <script src="js/supabase-config.js"></script>
   <script src="js/tour-remote.js"></script>
   <script src="js/dino.js"></script>
-  <script src="js/app.js?v=20261230-11"></script>
+  <script src="js/app.js?v=20261230-12"></script>
 </body>
 </html>

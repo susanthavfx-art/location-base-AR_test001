@@ -40,7 +40,8 @@
   var stopRowEls = [];          // minimap ලිස්ට් එකේ පේළි references
   var markerEls = [];           // minimap marker references
   var mediaPlayer = (typeof Audio !== 'undefined') ? new Audio() : null;
-  var mediaKind = null;         // 'audio' | 'voice' | null
+  var mediaKind = null;
+  var popupKind = null;           // media popup එකේ දැනට විවෘත kind එක         // 'audio' | 'voice' | null
   var mediaUrl = null;          // දැනට පූරණය වෙලා තියෙන හඬ file එක
   var toastTimer = null;
   var DEG = Math.PI / 180;
@@ -476,30 +477,15 @@
     });
   }
 
-  // Animation තේරීමේ බොත්තම් (Idle / Eat / Roar / …) — GLB එකේ clips අනුව හදනවා
+  // 🎬 icon එක පෙන්වනවාද කියලා refresh කරනවා (clips තියෙනවා නම් විතරයි).
+  // Clip ලැයිස්තුව තියෙන්නේ popup එකේ — setAnimation ඇතුලේ මේක call වෙනවා.
   function refreshAnimBar() {
-    var bar = $('animBar'), wrap = $('animButtons');
-    if (!bar || !wrap) return;
+    var ic = $('icAnim');
     var d = (selected >= 0 && selected < dinos.length) ? dinos[selected] : null;
-    if (!d || !d.dino.clipNames || !d.dino.clipNames.length) { bar.hidden = true; return; }
-    wrap.innerHTML = '';
-    var names = d.dino.clipNames;
-    var curIdx = names.indexOf(d.dino.activeClip);
-    if (curIdx < 0) curIdx = 0;
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'anim-btn active';
-    b.textContent = '🎬 ' + friendlyAnimLabel(names[curIdx]) + ' (' + (curIdx + 1) + '/' + names.length + ')';
-    b.title = 'තට්ටු කරන්න — ඊළඟ animation එක play වෙනවා (' + names.join(', ') + ')';
-    b.addEventListener('click', function () {
-      var n2 = d.dino.clipNames;
-      if (!n2.length) return;
-      var c2 = n2.indexOf(d.dino.activeClip);
-      if (c2 < 0) c2 = 0;
-      d.dino.setAnimation(n2[(c2 + 1) % n2.length]); // setAnimation ඇතුලේ refreshAnimBar() තියෙනවා
-    });
-    wrap.appendChild(b);
-    bar.hidden = false;
+    var names = d && d.dino ? (d.dino.clipNames || []) : [];
+    if (ic) ic.hidden = !names.length;
+    syncIconRail();
+    if (popupKind === 'anim' && d) renderAnimPopupBody(d);
   }
 
   function placeDinos() {
@@ -808,6 +794,7 @@
     selected = i;
     if (navMode) navTarget = i; // nav map එකේ list එකෙන් තෝරුවොත් ඒ stop එකටම යනවා
     stopMedia();
+    closeMediaPopup();
     updateFocusCard();
     refreshMapMarkers();
     refreshStopListSelection();
@@ -1190,27 +1177,14 @@
 
   // ---------- focus card අතිරේක: ඡායාරූපය / විස්තරය / හඬ / link ----------
   function hideFocusExtras() {
-    var img = $('focusImg'), desc = $('focusDesc'), media = $('focusMedia'), vis = $('focusVisited');
+    var vis = $('focusVisited');
     var bn = $('btnNextStop'); if (bn) bn.hidden = true;
-    if (img) img.hidden = true;
-    if (desc) desc.hidden = true;
-    if (media) media.hidden = true;
+    var rail = $('iconRail'); if (rail) rail.hidden = true;
+    closeMediaPopup();
     if (vis) vis.textContent = '';
   }
   function populateFocusExtras(d) {
     var spec = d.spec || {};
-    var img = $('focusImg');
-    if (img) {
-      if (spec.image) {
-        if (!img.getAttribute || img.getAttribute('src') !== spec.image) img.src = spec.image;
-        img.hidden = false;
-      } else img.hidden = true;
-    }
-    var desc = $('focusDesc');
-    if (desc) {
-      if (spec.desc) { desc.textContent = spec.desc; desc.hidden = false; }
-      else desc.hidden = true;
-    }
     var vis = $('focusVisited');
     if (vis) {
       var idx = dinos.indexOf(d);
@@ -1222,42 +1196,36 @@
         vis.className = '';
       }
     }
-    var media = $('focusMedia'), ba = $('btnAudio'), bv = $('btnVoice'), lk = $('focusLink'), bi = $('btnImage');
-    if (media) media.hidden = false;
-    if (ba) { ba.hidden = false; ba.disabled = !spec.audio; }
-    if (bv) { bv.hidden = false; bv.disabled = !spec.voice; }
-    if (bi) {
-      bi.hidden = false;
-      bi.disabled = !spec.image;
-      bi.classList.toggle('playing', !!(spec.image && img && !img.hidden));
+    var icText = $('icText'), icImage = $('icImage'), icAudio = $('icAudio'), icVoice = $('icVoice'), icLink = $('icLink');
+    if (icText) icText.hidden = !spec.desc;
+    if (icImage) icImage.hidden = !spec.image;
+    if (icAudio) icAudio.hidden = !spec.audio;
+    if (icVoice) icVoice.hidden = !spec.voice;
+    if (icLink) {
+      icLink.hidden = !spec.link;
+      if (spec.link) { icLink.href = spec.link; icLink.title = spec.linkLabel || 'තව දැනගන්න'; }
+      else icLink.removeAttribute('href');
     }
-    if (lk) {
-      lk.hidden = false;
-      lk.classList.toggle('disabled', !spec.link);
-      if (spec.link) {
-        lk.href = spec.link;
-        var lab = $('focusLinkLabel');
-        if (lab) lab.textContent = spec.linkLabel || 'තව දැනගන්න';
-      } else {
-        lk.removeAttribute('href');
-      }
-    }
+    syncIconRail();
     updateMediaButtons();
+  }
+  function syncIconRail() {
+    var rail = $('iconRail');
+    if (!rail) return;
+    var any = false;
+    ['icText', 'icImage', 'icAudio', 'icVoice', 'icLink', 'icAnim'].forEach(function (id) {
+      var el = $(id);
+      if (el && !el.hidden) any = true;
+    });
+    rail.hidden = !any;
   }
 
   function updateMediaButtons() {
-    var ba = $('btnAudio'), bv = $('btnVoice');
     var playing = !!(mediaPlayer && !mediaPlayer.paused && mediaKind);
-    if (ba) {
-      var isA = playing && mediaKind === 'audio';
-      ba.textContent = isA ? '⏸️ හඬ නවත්වන්න' : '🔊 සතාගේ හඬ';
-      ba.classList.toggle('playing', isA);
-    }
-    if (bv) {
-      var isV = playing && mediaKind === 'voice';
-      bv.textContent = isV ? '⏸️ නවත්වන්න' : '🎙️ විස්තරය අහන්න';
-      bv.classList.toggle('playing', isV);
-    }
+    var ia = $('icAudio'), iv = $('icVoice');
+    if (ia) ia.classList.toggle('playing', playing && mediaKind === 'audio');
+    if (iv) iv.classList.toggle('playing', playing && mediaKind === 'voice');
+    syncPopupPlay();
   }
   function stopMedia() {
     if (mediaPlayer) { try { mediaPlayer.pause(); } catch (e) {} }
@@ -1275,6 +1243,80 @@
     var pr = mediaPlayer.play();
     if (pr && pr.catch) pr.catch(function () {});
     updateMediaButtons();
+  }
+
+  // ---------- media popup එක (icon tap කළාම) ----------
+  function closeMediaPopup() {
+    var pop = $('mediaPopup');
+    if (pop) pop.hidden = true;
+    popupKind = null;
+  }
+  function syncPopupPlay() {
+    var b = $('popupPlayBtn');
+    if (!b) return;
+    var playing = !!(mediaPlayer && !mediaPlayer.paused && mediaKind === popupKind);
+    b.textContent = playing ? '⏸️ නවත්වන්න' : '▶️ අහන්න / Play';
+    b.classList.toggle('playing', playing);
+  }
+  function renderAnimPopupBody(d) {
+    var body = $('popupBody');
+    if (!body || !d || !d.dino) return;
+    body.innerHTML = '';
+    var names = d.dino.clipNames || [];
+    if (!names.length) {
+      var pn = document.createElement('p'); pn.className = 'popup-note';
+      pn.textContent = 'මේ model එකට animation නැහැ.';
+      body.appendChild(pn);
+      return;
+    }
+    var wrap2 = document.createElement('div'); wrap2.className = 'popup-clips';
+    names.forEach(function (nm) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.className = 'anim-btn' + (nm === d.dino.activeClip ? ' active' : '');
+      b.textContent = '🎬 ' + friendlyAnimLabel(nm);
+      b.addEventListener('click', function () { d.dino.setAnimation(nm); });
+      wrap2.appendChild(b);
+    });
+    body.appendChild(wrap2);
+    var note = document.createElement('p'); note.className = 'popup-note';
+    note.textContent = 'Animation එකක් තෝරන්න — model එක ඒ විදිහට නටනවා.';
+    body.appendChild(note);
+  }
+  function openMediaPopup(kind) {
+    var d = (selected >= 0 && dinos[selected]) ? dinos[selected] : null;
+    if (!d) return;
+    var spec = d.spec || {};
+    var pop = $('mediaPopup'), body = $('popupBody'), title = $('popupTitle');
+    if (!pop || !body || !title) return;
+    popupKind = kind;
+    body.innerHTML = '';
+    var nm = displayName(d);
+    if (kind === 'text') {
+      title.textContent = '📝 ' + nm;
+      var p = document.createElement('p'); p.className = 'popup-text'; p.textContent = spec.desc || '';
+      body.appendChild(p);
+    } else if (kind === 'image') {
+      title.textContent = '🖼️ ' + nm;
+      var im = document.createElement('img'); im.className = 'popup-img'; im.alt = nm; im.src = spec.image || '';
+      body.appendChild(im);
+    } else if (kind === 'audio' || kind === 'voice') {
+      title.textContent = (kind === 'audio' ? '🔊 ' : '🎙️ ') + nm;
+      var url = kind === 'audio' ? spec.audio : spec.voice;
+      var btn = document.createElement('button'); btn.type = 'button';
+      btn.className = 'media-btn popup-play'; btn.id = 'popupPlayBtn';
+      btn.addEventListener('click', function () { toggleMedia(kind, url); });
+      body.appendChild(btn);
+      var note2 = document.createElement('p'); note2.className = 'popup-note';
+      note2.textContent = kind === 'audio' ? 'සතාගේ හඬ' : 'විස්තර හඬ';
+      body.appendChild(note2);
+      syncPopupPlay();
+      if (url) toggleMedia(kind, url); // icon tap = user gesture — වහා play කරනවා
+      syncPopupPlay();
+    } else if (kind === 'anim') {
+      title.textContent = '🎬 Animation — ' + nm;
+      renderAnimPopupBody(d);
+    } else { popupKind = null; return; }
+    pop.hidden = false;
   }
 
   // compass ඩයල් එක (strip එක)
@@ -1415,21 +1457,21 @@
     if (btnOpenAr) btnOpenAr.addEventListener('click', function () { exitNavMode(true); });
     var btnNextStop = $('btnNextStop');
     if (btnNextStop) btnNextStop.addEventListener('click', function () { goNextStop(); });
-    var btnImage = $('btnImage');
-    if (btnImage) btnImage.addEventListener('click', function () {
-      var imgEl = $('focusImg');
-      var d2 = dinos[selected];
-      if (!imgEl || !d2 || !(d2.spec && d2.spec.image)) return;
-      imgEl.hidden = !imgEl.hidden;
-      btnImage.classList.toggle('playing', !imgEl.hidden);
-    });
-    var btnAudio = $('btnAudio');
-    if (btnAudio) btnAudio.addEventListener('click', function () {
-      var d = dinos[selected]; if (d) toggleMedia('audio', d.spec && d.spec.audio);
-    });
-    var btnVoice = $('btnVoice');
-    if (btnVoice) btnVoice.addEventListener('click', function () {
-      var d = dinos[selected]; if (d) toggleMedia('voice', d.spec && d.spec.voice);
+    var icText = $('icText');
+    if (icText) icText.addEventListener('click', function () { openMediaPopup('text'); });
+    var icImage = $('icImage');
+    if (icImage) icImage.addEventListener('click', function () { openMediaPopup('image'); });
+    var icAudio = $('icAudio');
+    if (icAudio) icAudio.addEventListener('click', function () { openMediaPopup('audio'); });
+    var icVoice = $('icVoice');
+    if (icVoice) icVoice.addEventListener('click', function () { openMediaPopup('voice'); });
+    var icAnim = $('icAnim');
+    if (icAnim) icAnim.addEventListener('click', function () { openMediaPopup('anim'); });
+    var popupCloseBtn = $('popupClose');
+    if (popupCloseBtn) popupCloseBtn.addEventListener('click', function () { stopMedia(); closeMediaPopup(); });
+    var mediaPopupEl = $('mediaPopup');
+    if (mediaPopupEl) mediaPopupEl.addEventListener('click', function (e) {
+      if (e.target === mediaPopupEl) { stopMedia(); closeMediaPopup(); }
     });
     if (mediaPlayer) {
       mediaPlayer.addEventListener('ended', updateMediaButtons);

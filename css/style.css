@@ -66,19 +66,20 @@ html, body {
 
 /* ---------- focus card ---------- */
 #focusCard {
-  position: absolute; z-index: 5; left: 12px; right: 12px;
+  position: absolute; z-index: 5; left: auto; right: 10px;
+  width: min(300px, calc(100vw - 20px));
   bottom: calc(84px + var(--safe-bottom));
   background: var(--panel); border: 1px solid var(--panel-border);
-  border-radius: 16px; padding: 10px 14px; pointer-events: none;
+  border-radius: 14px; padding: 8px 12px; pointer-events: none;
   backdrop-filter: blur(6px);
 }
-#focusName { font-size: 19px; font-weight: 800; }
+#focusName { font-size: 16px; font-weight: 800; }
 #focusName .dot {
   display: inline-block; width: 12px; height: 12px; border-radius: 50%;
   margin-right: 8px; vertical-align: -1px; border: 2px solid #fff3;
 }
-#focusMeta { font-size: 14px; opacity: .92; margin-top: 2px; }
-#focusHint { font-size: 12px; opacity: .65; margin-top: 4px; }
+#focusMeta { font-size: 12.5px; opacity: .92; margin-top: 2px; }
+#focusHint { font-size: 11px; opacity: .6; margin-top: 3px; }
 #animBar { margin-top: 8px; pointer-events: auto; }
 #animTitle { font-size: 12px; font-weight: 700; opacity: .85; margin-bottom: 5px; }
 #animButtons { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -167,7 +168,7 @@ html, body {
 .start-note { font-size: 12px !important; opacity: .6 !important; margin-top: 12px; }
 
 @media (min-width: 760px) {
-  #focusCard { left: auto; width: 340px; }
+  #focusCard { width: 320px; }
   #calPanel { left: auto; width: 380px; }
 }
 
@@ -259,19 +260,58 @@ html, body {
 .stop-empty { font-size: 12px; opacity: .7; padding: 8px 6px; }
 
 /* ---------- focus card අතිරේක ---------- */
-#focusImg {
-  width: 100%; height: 84px; object-fit: cover; border-radius: 10px;
-  margin-bottom: 8px; border: 1px solid var(--panel-border); display: block;
+/* ---------- දකුණු icon rail එක (WebAR01 වගේ පාට පාට රවුම් icons) ---------- */
+#iconRail {
+  position: absolute; z-index: 6; right: 10px; top: 50%;
+  transform: translateY(-50%);
+  display: flex; flex-direction: column; gap: 10px;
 }
-#focusImg[hidden] { display: none; }
-#focusDesc {
-  font-size: 13px; line-height: 1.45; opacity: .92; margin-top: 5px;
-  max-height: 92px; overflow-y: auto; touch-action: pan-y; pointer-events: auto;
+#iconRail[hidden] { display: none; }
+.rail-btn {
+  width: 48px; height: 48px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.85);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; color: #fff; cursor: pointer; text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  font-family: inherit; padding: 0;
 }
+.rail-btn[hidden] { display: none; }
+.rail-btn:active { transform: scale(.92); }
+.rail-btn.playing { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ic-text { background: #f2b705; }
+.ic-photo { background: #12b5a5; }
+.ic-sound { background: #ec5fa8; }
+.ic-voice { background: #8b5cf6; }
+.ic-link { background: #3d8bff; }
+.ic-anim { background: #f97316; }
 #focusVisited { font-size: 12px; font-weight: 700; margin-top: 5px; opacity: .9; }
 #focusVisited.done { color: #7de8a0; }
-#focusMedia { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; pointer-events: auto; }
-#focusMedia[hidden] { display: none; }
+/* ---------- media popup box එක ---------- */
+#mediaPopup {
+  position: absolute; inset: 0; z-index: 25;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5,18,10,.55); padding: 16px;
+}
+#mediaPopup[hidden] { display: none; }
+#popupCard {
+  background: var(--panel); border: 1px solid var(--panel-border);
+  border-radius: 18px; width: min(440px, 94vw); max-height: 78vh;
+  display: flex; flex-direction: column; padding: 14px 16px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.5);
+}
+.popup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#popupTitle { font-size: 16px; font-weight: 800; }
+#popupClose {
+  width: 32px; height: 32px; border-radius: 50%; flex: none;
+  border: 1px solid var(--panel-border); background: rgba(255,255,255,.10);
+  color: var(--text); cursor: pointer; font-size: 13px; padding: 0;
+}
+#popupBody { margin-top: 10px; overflow-y: auto; touch-action: pan-y; font-size: 14.5px; line-height: 1.55; }
+.popup-text { margin: 0; white-space: pre-wrap; }
+.popup-img { width: 100%; border-radius: 12px; display: block; }
+.popup-play { width: 100%; justify-content: center; padding: 12px; font-size: 15px; }
+.popup-clips { display: flex; flex-wrap: wrap; gap: 6px; }
+.popup-note { font-size: 12.5px; opacity: .75; margin-top: 10px; }
 .media-btn {
   padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
   border: 1px solid var(--panel-border); background: rgba(255,255,255,.10);
@@ -306,9 +346,7 @@ html, body {
 /* ---------- phone එකේ ඉඩ වැඩි කරන්න ---------- */
 @media (max-width: 640px) {
   #mapPanel { width: min(58vw, 250px); max-height: calc(100% - 305px); }
-  #focusImg { max-height: 24vh; object-fit: cover; }
-  #focusDesc { max-height: 62px; }
-  #focusCard { padding: 8px 12px; }
+  #focusCard { padding: 7px 10px; }
 }
 
 /* ---------- guided navigation: full-screen map ---------- */
