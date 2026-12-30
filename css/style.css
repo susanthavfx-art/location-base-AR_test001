@@ -79,6 +79,16 @@ html, body {
 }
 #focusMeta { font-size: 14px; opacity: .92; margin-top: 2px; }
 #focusHint { font-size: 12px; opacity: .65; margin-top: 4px; }
+#animBar { margin-top: 8px; pointer-events: auto; }
+#animTitle { font-size: 12px; font-weight: 700; opacity: .85; margin-bottom: 5px; }
+#animButtons { display: flex; flex-wrap: wrap; gap: 6px; }
+.anim-btn {
+  padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  border: 1px solid var(--panel-border); background: rgba(255,255,255,.10);
+  color: var(--text); cursor: pointer;
+}
+.anim-btn:active { transform: scale(.95); }
+.anim-btn.active { background: var(--accent); color: #231a02; border-color: transparent; }
 
 /* ---------- toolbar ---------- */
 #toolbar {

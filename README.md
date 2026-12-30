@@ -4,10 +4,14 @@
 වෙනස: ඩයිනොසර්වන් **එක තැනකටම අලවූ (anchored)** නිසා GPS හැලුණාට ඒවා මෙහෙට
 මෙහෙට ඇවිදින්නේ නැහැ.
 
-දැනට එක T-Rex කෙනෙක් **Yakkaduwa Temple junction, Ja-Ela** (Temple Rd) හි
+දැනට එක **Triceratops** කෙනෙක් **Yakkaduwa Temple junction, Ja-Ela** (Temple Rd) හි
 config location එකෙන් බටහිරට 278°, මීටර් 14ක් දුරින්, **ඇත්ත ප්‍රමාණයෙන්**
-(උස ≈ 3.8 m, දිග ≈ 10 m) සිටුවලා තියෙනවා. 👤 බොත්තමෙන් 6ft (1.83 m)
+(දිග ≈ 9 m, උස ≈ 3 m) සිටුවලා තියෙනවා. 👤 බොත්තමෙන් 6ft (1.83 m)
 මනුස්සයෙක් ඩයිනොසර් ළඟ පෙන්වලා උස සසඳන්න පුළුවන්.
+
+ඇත්ත (real) මොඩලය GLB file එකකින් එනවා: **`Models/triceratops.glb`**
+(GLB එක upload කරපු ගමන් ඒකම පෙන්වනවා, animations එක්ක). File එක
+නැත්නම් procedural Triceratops එක තාවකාලිකව පෙන්වනවා.
 
 ## ක්‍රියා කරන්නේ කොහොමද? (drift fix එක)
 
@@ -62,16 +66,27 @@ config location එකෙන් බටහිරට 278°, මීටර් 14ක�
 `js/config.js` එකේ `models` list එකට ඇතුළු කරන්න:
 
 ```js
-{ species: 'rex', name: 'T-Rex', color: 0x7fb069, bearingDeg: 45, distanceM: 20 }
+{ species: 'trike', name: 'Triceratops', color: 0xe0a458, bearingDeg: 278,
+  distanceM: 14, glb: 'Models/triceratops.glb', targetLengthM: 9.0, maxHeightM: 3.8 }
 ```
+
+GLB එක දාන හැටි: file එක repo එකේ **`Models/triceratops.glb`** කියන
+නමින්ම (අකුරු case එකත් එක්කම) upload කරන්න. GLB එකේ animations
+(Idle / Eat / Roar / …) තියෙනවා නම්, පහළ කාඩ් එකේ 🎬 බොත්තම් වලින්
+ඒවා තේරන්න පුළුවන්. Draco compressed GLB එකක් නම් decoder ඕනේ —
+එහෙම එකක් නම් කියන්න, නැත්නම් uncompressed .glb එකක් දාන්න.
+
+GLB එකේ හිස වැරදි පැත්තට හැරිලා නම් config එකේ `glbYawDeg: 90`
+(හරි අගය 90 / -90 / 180 / 270 වලින් එකක්) දාන්න.
 
 - `species`: `rex` | `trike` | `raptor` | `stego`
 - `bearingDeg`: මූලයේ සිට දිශාව (0 = උතුර, 90 = නැගෙනහිර, 180 = දකුණ)
 - `distanceM`: මූලයේ සිට දුර (මීටර්)
 - `yawDeg` (optional): හිස දිශා ගන්න compass දිශාව
 
-ඇත්ත ප්‍රමාණයන්: T-Rex උස ≈ 3.8 m / දිග ≈ 10 m · Triceratops ≈ 3.0 m උස ·
-Stegosaurus ≈ 3.7 m (පිට කටු) · Raptor ≈ 1.7 m. පාද පොළොවෙහි (y=0)ම තියෙනවා.
+ඇත්ත ප්‍රමාණයන් (GLB auto-scale): Triceratops දිග 9 m / උස ~3 m ·
+T-Rex උස ≈ 3.8 m (procedural) · Stegosaurus ≈ 3.7 m (පිට කටු) ·
+Raptor ≈ 1.7 m. පාද පොළොවෙහි (y=0)ම තියෙනවා.
 
 App එක ඇතුළෙත් **➕** බොත්තම ඔබලා දැන ඉන්න තැනින් අලුත් ඩයිනොසර්
 කෙනෙක් එකතු කරන්න පුළුවන්.
@@ -107,8 +122,10 @@ index.html          — UI එක (video, canvas, HUD, compass, toolbar, panel)
 css/style.css       — screen layout එක, mobile safe-area
 js/config.js        — ස්ථානය, models, සැකසුම්
 js/dino.js          — procedural ඩයිනොසර් මොඩල් 4ක් + 6ft මනුස්ස reference එක
+Models/triceratops.glb — real GLB මොඩලය (animations එක්ක)
 js/app.js           — GPS, compass, anchoring ගණනයන් සියල්ල
 js/vendor/three.min.js — Three.js r128
+js/vendor/GLTFLoader.js — GLB loader එක
 ```
 
 ## WebXR
