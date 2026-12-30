@@ -19,18 +19,20 @@
   'use strict';
 
   var cfg = window.DINO_CONFIG || {};
-  var RADIUS_M = cfg.radiusM || 80;
-  var SMOOTH = (cfg.smooth != null ? cfg.smooth : 0.18);
+  // මේ derived අගයන් boot වෙනකොට applyConfig() වලින් config එකෙන් පුරවනවා
+  // (?t=TOUR_ID remote tour එකක් එනතුරු boot එක පස්සට දාලා තියෙන නිසා.)
+  var RADIUS_M = 80;
+  var SMOOTH = 0.18;
   var LS_LOC = 'dino.location';
   var LS_YAW = 'dino.yawOffset';
   // ---------- event සංචාරය (tour) සැකසුම් ----------
-  var tourCfg = cfg.tour || {};
-  var TOUR_ID = tourCfg.id || 'default';
-  var LS_VISITED = 'dinoAR.visited.' + TOUR_ID;
-  var CHECK_RADIUS = tourCfg.checkRadiusM || 25;
-  var visitedIds = new Set(loadVisitedIds());
+  var tourCfg = {};
+  var TOUR_ID = 'default';
+  var LS_VISITED = 'dinoAR.visited.default';
+  var CHECK_RADIUS = 25;
+  var visitedIds = new Set();
   var mapBoundsCache = null;    // සිතියම් මායිම් (buildMinimap වලින් හදනවා)
-  var mapOpen = tourCfg.mapOpen !== false;
+  var mapOpen = true;
   var stopRowEls = [];          // minimap ලිස්ට් එකේ පේළි references
   var markerEls = [];           // minimap marker references
   var mediaPlayer = (typeof Audio !== 'undefined') ? new Audio() : null;
@@ -99,7 +101,8 @@
     humanRef: null          // {group, update} — lazily හදනවා
   };
 
-  var modelSpecs = (cfg.models || []).map(function (m, idx) {
+  function buildModelSpecs(c) {
+    return ((c && c.models) || []).map(function (m, idx) {
     return {
       species: m.species || 'rex',
       name: m.name || m.species || 'Dino',
@@ -120,9 +123,26 @@
       voice: m.voice || null,
       link: m.link || null,
       linkLabel: m.linkLabel || null,
-      checkRadiusM: m.checkRadiusM || 0
+      checkRadiusM: m.checkRadiusM || 0,
+      lat: (m.lat != null ? m.lat : null),
+      lon: (m.lon != null ? m.lon : null)
     };
-  });
+    });
+  }
+  var modelSpecs = [];
+  // Boot එකට කලින් config එකෙන් හැම derived අගයක්ම පුරවනවා
+  function applyConfig(c) {
+    cfg = c || {};
+    RADIUS_M = cfg.radiusM || 80;
+    SMOOTH = (cfg.smooth != null ? cfg.smooth : 0.18);
+    tourCfg = cfg.tour || {};
+    TOUR_ID = tourCfg.id || 'default';
+    LS_VISITED = 'dinoAR.visited.' + TOUR_ID;
+    CHECK_RADIUS = tourCfg.checkRadiusM || 25;
+    visitedIds = new Set(loadVisitedIds());
+    mapOpen = tourCfg.mapOpen !== false;
+    modelSpecs = buildModelSpecs(cfg);
+  }
   var dinos = [];           // {dino, group, anchor, name, species, color, distance, bearing}
   var selected = -1;
 
@@ -211,7 +231,10 @@
   function addDino(spec) {
     if (!state.baseLoc) return null;
     // ★ anchor එක මෙතනදී එකවරක් හදලා lock කරනවා — ඊට පස්සේ කිසිදා වෙනස් වෙන්නේ නැහැ
-    var anchor = offsetPos(state.baseLoc, spec.bearingDeg, spec.distanceM);
+    // Studio pin එකක් (lat/lon) තිබුණොත් ඒකම anchor එක; නැත්නම් bearing/distance
+    var anchor = (spec.lat != null && spec.lon != null && isFinite(spec.lat) && isFinite(spec.lon))
+      ? { lat: spec.lat, lon: spec.lon }
+      : offsetPos(state.baseLoc, spec.bearingDeg, spec.distanceM);
     // ★ හිස දිශාවත් anchor එක වගේම එකවරක් lock කරනවා. මොඩලය හිස +X:
     //   rotation.y = (90 − faceDeg) විට හිස faceDeg compass දිශාවට යනවා.
     var faceDeg = (spec.yawDeg == null ? norm360(spec.bearingDeg + 90) : spec.yawDeg);
@@ -1369,14 +1392,29 @@
     renderer.render(scene, camera);
   }
 
-  bindUI();
-  initBase();
-  setupXRButton();
-  updateLocBadges();
-  applyTourTitles();
-  applyMapVisibility();
-  buildMinimap();
-  renderer.setAnimationLoop(tick);
+  function bootApp() {
+    bindUI();
+    initBase();
+    setupXRButton();
+    updateLocBadges();
+    applyTourTitles();
+    applyMapVisibility();
+    buildMinimap();
+    renderer.setAnimationLoop(tick);
+  }
+  // QR එකෙන් (?t=...) ආවොත් Supabase tour config එක එනතුරු boot එක නවත්වනවා
+  if (window.__TOUR_CONFIG_PROMISE__) {
+    window.__TOUR_CONFIG_PROMISE__.then(function (remoteCfg) {
+      applyConfig(remoteCfg || window.DINO_CONFIG || {});
+      bootApp();
+    }).catch(function () {
+      applyConfig(window.DINO_CONFIG || {});
+      bootApp();
+    });
+  } else {
+    applyConfig(window.DINO_CONFIG || {});
+    bootApp();
+  }
 
   // පරීක්ෂා කිරීම් / debug සඳහා
   window.DinoApp = {

@@ -1,0 +1,836 @@
+// ============================================================
+// Tour Studio — creator app එක
+// ------------------------------------------------------------
+// Event organizer තැනට tour එකක් හදලා publish කරන එක:
+//   1. Tour + stops + models/media හදන්න
+//   2. 🚀 Publish → files Supabase Storage එකට, config එක
+//      tours table එකට save වෙනවා
+//   3. Printable QR එක ලැබෙනවා — scan කළාම player එක (?t=ID)
+//      විවෘත වෙලා stops වලට ගිහින් animals බලන්න පුළුවන්
+// GitHub විදිහටත් වැඩ කරනවා: config.js download කරලා repo
+// එකට files එක්ක දාන්න පුළුවන්.
+// ============================================================
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var DEG = Math.PI / 180;
+  var EARTH_R = 6371000;
+  var LS_DRAFT = 'tourStudio.draft.v1';
+  var SUPA = window.SUPABASE_CONFIG || {};
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function fmt(n, dp) { return Number(n).toFixed(dp == null ? 1 : dp); }
+  function numOrNull(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function slugify(s) {
+    return String(s || 'tour').toLowerCase().trim()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'tour';
+  }
+  function sanitizeFileName(name) {
+    return String(name || 'file').replace(/[^\w.\-]+/g, '-');
+  }
+  function haversine(a, b) {
+    var dLat = (b.lat - a.lat) * DEG, dLon = (b.lon - a.lon) * DEG;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a.lat * DEG) * Math.cos(b.lat * DEG) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * EARTH_R * Math.asin(Math.min(1, Math.sqrt(s)));
+  }
+  function offsetPos(p, bearingDeg, distM) {
+    var brg = bearingDeg * DEG, d = distM / EARTH_R;
+    var lat1 = p.lat * DEG, lon1 = p.lon * DEG;
+    var lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brg));
+    var lon2 = lon1 + Math.atan2(Math.sin(brg) * Math.sin(d) * Math.cos(lat1),
+      Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+    var lonDeg = lon2 / DEG;
+    lonDeg = ((lonDeg % 360) + 540) % 360 - 180;
+    return { lat: lat2 / DEG, lon: lonDeg };
+  }
+
+  // ---------- state ----------
+  var state = null;
+  var files = {};            // {'0:glb': File, '0:audio': File, 'map': File, ...}
+  var selectedStop = 0;
+  var saveTimer = null;
+  var toastTimer = null;
+
+  function defaultConfig() {
+    return {
+      location: { lat: 7.08839, lon: 79.92019 },
+      radiusM: 80, yawOffsetDeg: 0, mirror: false, invertPitch: false, smooth: 0.22,
+      tour: { id: 'my-tour', title: 'ඔබේ වීදියේ ඩයිනොසර්', subtitle: '', emoji: '', checkRadiusM: 25, mapImage: '', mapBounds: null, mapOpen: true },
+      models: []
+    };
+  }
+  function blankStop(n) {
+    return {
+      species: 'trike', name: 'Animal ' + n, title: '', color: 0xe0a458,
+      lat: null, lon: null, yawDeg: null,
+      glb: '', targetLengthM: 9, maxHeightM: 3.4, glbYawDeg: 90,
+      desc: '', image: '', audio: '', voice: '', link: '', linkLabel: '', checkRadiusM: 0
+    };
+  }
+  function normalizeImported(cfg) {
+    var c = defaultConfig();
+    if (!cfg || typeof cfg !== 'object') return c;
+    ['radiusM', 'yawOffsetDeg', 'mirror', 'invertPitch', 'smooth'].forEach(function (k) {
+      if (cfg[k] != null) c[k] = cfg[k];
+    });
+    if (cfg.location && isFinite(cfg.location.lat) && isFinite(cfg.location.lon)) {
+      c.location = { lat: +cfg.location.lat, lon: +cfg.location.lon };
+    }
+    if (cfg.tour) Object.keys(cfg.tour).forEach(function (k) { c.tour[k] = cfg.tour[k]; });
+    var models = Array.isArray(cfg.models) ? cfg.models : [];
+    c.models = models.map(function (m) {
+      var s = blankStop(1);
+      s.species = m.species || 'trike';
+      s.name = m.name || 'Animal';
+      s.title = m.title || '';
+      if (m.color != null) s.color = m.color;
+      s.yawDeg = (m.yawDeg != null ? +m.yawDeg : null);
+      s.glb = m.glb || '';
+      s.targetLengthM = m.targetLengthM || 0;
+      s.maxHeightM = m.maxHeightM || 0;
+      s.glbYawDeg = m.glbYawDeg || 0;
+      s.desc = m.desc || ''; s.image = m.image || ''; s.audio = m.audio || ''; s.voice = m.voice || '';
+      s.link = m.link || ''; s.linkLabel = m.linkLabel || '';
+      s.checkRadiusM = m.checkRadiusM || 0;
+      s.lat = (m.lat != null ? +m.lat : null);
+      s.lon = (m.lon != null ? +m.lon : null);
+      if (s.lat == null && m.bearingDeg != null && c.location) {
+        var a = offsetPos(c.location, +m.bearingDeg, +(m.distanceM || 0));
+        s.lat = a.lat; s.lon = a.lon;
+      }
+      return s;
+    });
+    return c;
+  }
+
+  // ---------- config builders (Publish / GitHub download දෙකටම) ----------
+  function resolveAsset(i, field, current, mode, opts) {
+    var f = opts.files ? opts.files[i + ':' + field] : null;
+    if (f) {
+      if (mode === 'remote') return opts.urlFor(i, field, f);
+      return (field === 'glb' ? 'Models/' : 'Media/') + sanitizeFileName(f.name);
+    }
+    return current || '';
+  }
+  function resolveMapValue(cfg, mode, opts) {
+    var f = opts.files ? opts.files['map'] : null;
+    if (f) {
+      if (mode === 'remote') return opts.urlFor('map', 'image', f);
+      return 'Media/' + sanitizeFileName(f.name);
+    }
+    return (cfg.tour && cfg.tour.mapImage) || '';
+  }
+  function buildStop(m, i, mode, opts) {
+    var s = { species: m.species || 'trike', name: m.name || 'Animal' };
+    if (m.title) s.title = m.title;
+    if (m.color != null) s.color = m.color;
+    if (m.lat != null && m.lon != null && isFinite(m.lat) && isFinite(m.lon)) {
+      s.lat = +m.lat; s.lon = +m.lon;
+    } else if (m.bearingDeg != null) {
+      s.bearingDeg = +m.bearingDeg; s.distanceM = +(m.distanceM || 0);
+    }
+    if (m.yawDeg != null && m.yawDeg !== '') s.yawDeg = +m.yawDeg;
+    var glb = resolveAsset(i, 'glb', m.glb, mode, opts);
+    if (glb) s.glb = glb;
+    if (m.targetLengthM) s.targetLengthM = +m.targetLengthM;
+    if (m.maxHeightM) s.maxHeightM = +m.maxHeightM;
+    if (m.glbYawDeg) s.glbYawDeg = +m.glbYawDeg;
+    if (m.desc) s.desc = m.desc;
+    ['image', 'audio', 'voice'].forEach(function (f) {
+      var v = resolveAsset(i, f, m[f], mode, opts);
+      if (v) s[f] = v;
+    });
+    if (m.link) s.link = m.link;
+    if (m.linkLabel) s.linkLabel = m.linkLabel;
+    if (m.checkRadiusM) s.checkRadiusM = +m.checkRadiusM;
+    return s;
+  }
+  function buildConfig(cfg, mode, opts) {
+    opts = opts || {};
+    var tour = {
+      id: (cfg.tour && cfg.tour.id) || 'tour',
+      title: (cfg.tour && cfg.tour.title) || '',
+      checkRadiusM: (cfg.tour && cfg.tour.checkRadiusM) || 25,
+      mapImage: resolveMapValue(cfg, mode, opts),
+      mapBounds: (cfg.tour && cfg.tour.mapBounds) || null,
+      mapOpen: !cfg.tour || cfg.tour.mapOpen !== false
+    };
+    if (cfg.tour && cfg.tour.subtitle) tour.subtitle = cfg.tour.subtitle;
+    if (cfg.tour && cfg.tour.emoji) tour.emoji = cfg.tour.emoji;
+    return {
+      location: { lat: +cfg.location.lat, lon: +cfg.location.lon },
+      radiusM: cfg.radiusM || 80,
+      yawOffsetDeg: 0, mirror: false, invertPitch: false, smooth: 0.22,
+      tour: tour,
+      models: (cfg.models || []).map(function (m, i) { return buildStop(m, i, mode, opts); })
+    };
+  }
+  function configToJS(obj) {
+    return 'window.DINO_CONFIG = ' + JSON.stringify(obj, null, 2) + ';\n';
+  }
+
+  // ---------- QR ----------
+  function makeQrSvg(text) {
+    var lib = (typeof window !== 'undefined' && window.qrcode) || null;
+    if (!lib) return '';
+    var qr = lib(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+  }
+  function playerUrl(tourId) {
+    var href = (window.location && window.location.href) || '';
+    var base = href.split('studio.html')[0];
+    if (!base || base === href && href.indexOf('studio.html') < 0) base = href.replace(/\/?[^/]*$/, '/');
+    return base + 'index.html?t=' + encodeURIComponent(tourId);
+  }
+
+  // ---------- Supabase REST ----------
+  function storagePath(tourId, key, field, file) {
+    var safe = sanitizeFileName(file.name);
+    if (key === 'map') return tourId + '/map/' + safe;
+    return tourId + '/stops/' + (parseInt(key, 10) + 1) + '-' + field + '-' + safe;
+  }
+  function publicUrl(path) {
+    return SUPA.url + '/storage/v1/object/public/tour-assets/' +
+      path.split('/').map(encodeURIComponent).join('/');
+  }
+  function supaHeaders(extra) {
+    var h = { apikey: SUPA.anonKey, Authorization: 'Bearer ' + SUPA.anonKey };
+    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    return h;
+  }
+  function uploadFile(path, file) {
+    var url = SUPA.url + '/storage/v1/object/tour-assets/' +
+      path.split('/').map(encodeURIComponent).join('/');
+    return fetch(url, {
+      method: 'POST',
+      headers: supaHeaders({ 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'true' }),
+      body: file
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) {
+        throw new Error('File upload failed (' + r.status + '): ' + t.slice(0, 220));
+      });
+    });
+  }
+  function upsertTourRow(tourId, cfg) {
+    return fetch(SUPA.url + '/rest/v1/tours', {
+      method: 'POST',
+      headers: supaHeaders({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify({ id: tourId, title: cfg.tour.title || tourId, config: cfg, updated_at: new Date().toISOString() })
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) {
+        throw new Error('Tour save failed (' + r.status + '): ' + t.slice(0, 220));
+      });
+    });
+  }
+
+  // ---------- UI helpers ----------
+  function toast(msg) {
+    var el = $('studioToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 3400);
+  }
+  function setStatus(msg, cls) {
+    var el = $('publishStatus');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'readout' + (cls ? ' ' + cls : '');
+  }
+  function saveDraft() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      try { localStorage.setItem(LS_DRAFT, JSON.stringify(state)); } catch (e) {}
+    }, 250);
+  }
+  function loadDraft() {
+    try {
+      var raw = localStorage.getItem(LS_DRAFT);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return null;
+  }
+  function captureGps(cb) {
+    if (!navigator.geolocation) { toast('📍 GPS සහාය නැහැ'); return; }
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      cb(pos.coords.latitude, pos.coords.longitude);
+    }, function () { toast('📍 GPS ලැබුණේ නැහැ — එළියට ගිහින් බලන්න'); },
+      { enableHighAccuracy: true, timeout: 12000 });
+  }
+  function shortPath(p) {
+    if (!p) return '';
+    var parts = String(p).split('/');
+    return parts.length > 2 ? '…/' + parts.slice(-2).join('/') : String(p);
+  }
+
+  // ---------- tour form ----------
+  function toggleMapBoundsFields() {
+    var auto = $('fMapAutoBounds').checked;
+    ['fMinLat', 'fMaxLat', 'fMinLng', 'fMaxLng'].forEach(function (id) { $(id).disabled = auto; });
+  }
+  function syncTourForm() {
+    $('fTourId').value = state.tour.id || '';
+    $('fTourTitle').value = state.tour.title || '';
+    $('fTourSubtitle').value = state.tour.subtitle || '';
+    $('fTourEmoji').value = state.tour.emoji || '';
+    $('fCheckRadius').value = state.tour.checkRadiusM || 25;
+    $('fMapOpen').checked = state.tour.mapOpen !== false;
+    $('fBaseLat').value = state.location.lat;
+    $('fBaseLon').value = state.location.lon;
+    var mb = state.tour.mapBounds;
+    $('fMapAutoBounds').checked = !mb;
+    toggleMapBoundsFields();
+    if (mb) {
+      $('fMinLat').value = mb.minLat; $('fMaxLat').value = mb.maxLat;
+      $('fMinLng').value = mb.minLng; $('fMaxLng').value = mb.maxLng;
+    }
+    updateMapFileName();
+  }
+  function updateMapFileName() {
+    var el = $('mapFileName');
+    if (!el) return;
+    var f = files['map'];
+    if (f) el.textContent = '🖼️ ' + f.name;
+    else if (state.tour.mapImage) el.textContent = '🖼️ ' + shortPath(state.tour.mapImage);
+    else el.textContent = 'රූපයක් තෝරා නැහැ — හිස් නම් auto සිතියමක් හැදෙනවා';
+  }
+  function readTourForm() {
+    state.tour.id = $('fTourId').value.trim();
+    state.tour.title = $('fTourTitle').value;
+    state.tour.subtitle = $('fTourSubtitle').value;
+    state.tour.emoji = $('fTourEmoji').value;
+    state.tour.checkRadiusM = numOrNull($('fCheckRadius').value) || 25;
+    state.tour.mapOpen = $('fMapOpen').checked;
+    var la = numOrNull($('fBaseLat').value), lo = numOrNull($('fBaseLon').value);
+    if (la != null && lo != null) state.location = { lat: la, lon: lo };
+    if ($('fMapAutoBounds').checked) {
+      state.tour.mapBounds = null;
+    } else {
+      var v = {
+        minLat: numOrNull($('fMinLat').value), maxLat: numOrNull($('fMaxLat').value),
+        minLng: numOrNull($('fMinLng').value), maxLng: numOrNull($('fMaxLng').value)
+      };
+      state.tour.mapBounds = (v.minLat != null && v.maxLat != null && v.minLng != null && v.maxLng != null &&
+        v.maxLat > v.minLat && v.maxLng > v.minLng) ? v : null;
+    }
+  }
+
+  // ---------- stops editor ----------
+  var NUM_FIELDS = ['lat', 'lon', 'yawDeg', 'targetLengthM', 'maxHeightM', 'glbYawDeg', 'checkRadiusM'];
+  var FILE_FIELDS = [
+    { key: 'glb', label: 'GLB model', accept: '.glb,model/gltf-binary' },
+    { key: 'image', label: 'ඡායාරූපය', accept: 'image/*' },
+    { key: 'audio', label: 'සතාගේ හඬ (mp3)', accept: 'audio/*' },
+    { key: 'voice', label: 'විස්තර හඬ (mp3)', accept: 'audio/*' }
+  ];
+  function fileLabel(i, field) {
+    var f = files[i + ':' + field];
+    if (f) return '📁 ' + f.name;
+    var cur = state.models[i] && state.models[i][field];
+    return cur ? '📁 ' + shortPath(cur) : 'file එකක් නැහැ';
+  }
+  function stopCardHtml(m, i) {
+    var speciesOpts = ['rex', 'trike', 'raptor', 'stego'].map(function (sp) {
+      return '<option value="' + sp + '"' + (m.species === sp ? ' selected' : '') + '>' + sp + '</option>';
+    }).join('');
+    var yawOpts = [0, 90, -90, 180].map(function (d) {
+      return '<option value="' + d + '"' + ((+m.glbYawDeg || 0) === d ? ' selected' : '') + '>' + d + '°</option>';
+    }).join('');
+    var filesHtml = FILE_FIELDS.map(function (fd) {
+      return '<label>' + fd.label +
+        '<input type="file" class="f-file" data-file="' + fd.key + '" accept="' + fd.accept + '">' +
+        '</label><div class="field-file-name" data-filename="' + fd.key + '">' + esc(fileLabel(i, fd.key)) + '</div>';
+    }).join('');
+    return '' +
+      '<div class="stop-card-head">' +
+        '<span class="stop-badge">' + (i + 1) + '</span>' +
+        '<input type="text" class="f-name" data-field="name" value="' + esc(m.name) + '" placeholder="සතාගේ නම">' +
+        '<button type="button" class="icon-btn" data-act="up" title="උඩට">▲</button>' +
+        '<button type="button" class="icon-btn" data-act="down" title="පහළට">▼</button>' +
+        '<button type="button" class="icon-btn danger" data-act="del" title="මකන්න">🗑</button>' +
+      '</div>' +
+      '<div class="stop-fields">' +
+        '<label>කාඩ් එකේ නම (title)<input type="text" class="f-title" data-field="title" value="' + esc(m.title) + '"></label>' +
+        '<label>Fallback species<select class="f-species" data-field="species">' + speciesOpts + '</select></label>' +
+        '<label>Latitude<input type="number" step="any" class="f-lat" data-field="lat" value="' + (m.lat == null ? '' : m.lat) + '"></label>' +
+        '<label>Longitude<input type="number" step="any" class="f-lon" data-field="lon" value="' + (m.lon == null ? '' : m.lon) + '"></label>' +
+        '<label class="wide">හිස දිශාව yaw° (compass, හිස් නම් auto)' +
+          '<input type="number" step="any" class="f-yaw" data-field="yawDeg" value="' + (m.yawDeg == null ? '' : m.yawDeg) + '"></label>' +
+        filesHtml +
+        '<label>දිග target (m)<input type="number" step="any" class="f-tlen" data-field="targetLengthM" value="' + (m.targetLengthM || '') + '"></label>' +
+        '<label>උස උපරිම max (m)<input type="number" step="any" class="f-maxh" data-field="maxHeightM" value="' + (m.maxHeightM || '') + '"></label>' +
+        '<label>GLB හිස හරවන්න<select class="f-gyaw" data-field="glbYawDeg">' + yawOpts + '</select></label>' +
+        '<label>Check radius (m, හිස් නම් tour default)<input type="number" step="any" class="f-check" data-field="checkRadiusM" value="' + (m.checkRadiusM || '') + '"></label>' +
+        '<label class="wide">විස්තරය<textarea class="f-desc" data-field="desc">' + esc(m.desc) + '</textarea></label>' +
+        '<label>Link<input type="url" class="f-link" data-field="link" value="' + esc(m.link) + '" placeholder="https://…"></label>' +
+        '<label>Link නම<input type="text" class="f-linklabel" data-field="linkLabel" value="' + esc(m.linkLabel) + '"></label>' +
+        '<div class="wide"><button type="button" class="btn small gps-btn" data-act="gps">📍 දැන් ඉන්න තැන මේ stop එකට ගන්න</button></div>' +
+      '</div>';
+  }
+  function selectStop(i, loadPrev) {
+    selectedStop = clamp(i, 0, Math.max(0, state.models.length - 1));
+    var wrap = $('stopListEditor');
+    if (wrap) {
+      for (var k = 0; k < wrap.children.length; k++) {
+        wrap.children[k].classList.toggle('selected', k === selectedStop);
+      }
+    }
+    if (loadPrev) loadPreviewForStop(selectedStop);
+  }
+  function remapFiles(fn) {
+    var nf = {};
+    Object.keys(files).forEach(function (k) {
+      if (k === 'map') { nf[k] = files[k]; return; }
+      var p = k.split(':');
+      var ni = fn(parseInt(p[0], 10));
+      if (ni == null) return;
+      nf[ni + ':' + p[1]] = files[k];
+    });
+    files = nf;
+  }
+  function renderStops() {
+    var wrap = $('stopListEditor');
+    if (!wrap) return;
+    $('stopCount').textContent = String(state.models.length);
+    wrap.innerHTML = '';
+    state.models.forEach(function (m, i) {
+      var card = document.createElement('div');
+      card.className = 'stop-card' + (i === selectedStop ? ' selected' : '');
+      card.innerHTML = stopCardHtml(m, i);
+      wireStopCard(card, i);
+      wrap.appendChild(card);
+    });
+  }
+  function wireStopCard(card, i) {
+    card.addEventListener('focusin', function () { selectStop(i, false); });
+    var head = card.querySelector('.stop-card-head');
+    if (head) head.addEventListener('click', function () { selectStop(i, true); });
+    card.querySelectorAll('[data-field]').forEach(function (el) {
+      el.addEventListener('input', function () {
+        var field = el.getAttribute('data-field');
+        var v = el.value;
+        state.models[i][field] = NUM_FIELDS.indexOf(field) >= 0 ? numOrNull(v) : v;
+        if (field === 'name' && !state.models[i].title) { /* card title falls back to name */ }
+        saveDraft();
+      });
+      el.addEventListener('change', function () {
+        var field = el.getAttribute('data-field');
+        if (field === 'glbYawDeg') {
+          state.models[i].glbYawDeg = parseInt(el.value, 10) || 0;
+          markYawButtons(state.models[i].glbYawDeg);
+          loadPreviewForStop(i);
+        }
+        if (field === 'species') saveDraft();
+      });
+    });
+    card.querySelectorAll('[data-file]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        var field = el.getAttribute('data-file');
+        var f = el.files && el.files[0];
+        if (!f) return;
+        files[i + ':' + field] = f;
+        var lab = card.querySelector('[data-filename="' + field + '"]');
+        if (lab) lab.textContent = '📁 ' + f.name;
+        if (field === 'glb') { selectStop(i, false); loadPreviewForStop(i); }
+        saveDraft();
+      });
+    });
+    card.querySelectorAll('[data-act]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var act = el.getAttribute('data-act');
+        if (act === 'up') moveStop(i, -1);
+        else if (act === 'down') moveStop(i, 1);
+        else if (act === 'del') removeStop(i);
+        else if (act === 'gps') captureGps(function (lat, lon) {
+          state.models[i].lat = lat; state.models[i].lon = lon;
+          var la = card.querySelector('.f-lat'), lo = card.querySelector('.f-lon');
+          if (la) la.value = String(lat);
+          if (lo) lo.value = String(lon);
+          saveDraft(); toast('📍 Stop ' + (i + 1) + ' තැන ගත්තා');
+        });
+      });
+    });
+  }
+  function moveStop(i, dir) {
+    var j = i + dir;
+    if (j < 0 || j >= state.models.length) return;
+    var tmp = state.models[i]; state.models[i] = state.models[j]; state.models[j] = tmp;
+    remapFiles(function (idx) { return idx === i ? j : (idx === j ? i : idx); });
+    selectedStop = j;
+    renderStops(); saveDraft(); loadPreviewForStop(j);
+  }
+  function removeStop(i) {
+    state.models.splice(i, 1);
+    remapFiles(function (idx) { return idx < i ? idx : (idx > i ? idx - 1 : null); });
+    selectedStop = clamp(selectedStop, 0, Math.max(0, state.models.length - 1));
+    renderStops(); saveDraft(); loadPreviewForStop(selectedStop);
+  }
+  function addStop() {
+    state.models.push(blankStop(state.models.length + 1));
+    selectedStop = state.models.length - 1;
+    renderStops(); saveDraft();
+    toast('➕ Stop ' + state.models.length + ' එකතු කළා');
+  }
+
+  // ---------- GLB preview ----------
+  var pv = { ready: false, renderer: null, scene: null, camera: null, turn: null, mixer: null, yaw: 0, target: null };
+  function computeGLBBounds(scene) {
+    var total = new THREE.Box3(); var found = false;
+    scene.traverse(function (o) {
+      var attrs = o.geometry && o.geometry.attributes;
+      if (o.isSkinnedMesh && o.skeleton && attrs && attrs.position && attrs.skinIndex && attrs.skinWeight) {
+        o.skeleton.update();
+        var posA = attrs.position.array, idxA = attrs.skinIndex.array, wA = attrs.skinWeight.array;
+        var bindInv = new THREE.Matrix4().copy(o.bindMatrix).invert();
+        var bm = new THREE.Matrix4(), v = new THREE.Vector3(), tmp = new THREE.Vector3(), acc = new THREE.Vector3();
+        var count = attrs.position.count;
+        for (var i2 = 0; i2 < count; i2++) {
+          v.set(posA[i2 * 3], posA[i2 * 3 + 1], posA[i2 * 3 + 2]);
+          acc.set(0, 0, 0);
+          for (var k = 0; k < 4; k++) {
+            var bi = idxA[i2 * 4 + k], w = wA[i2 * 4 + k];
+            if (!w) continue;
+            bm.fromArray(o.skeleton.boneMatrices, bi * 16);
+            tmp.copy(v).applyMatrix4(bm);
+            acc.addScaledVector(tmp, w);
+          }
+          acc.applyMatrix4(bindInv).applyMatrix4(o.matrixWorld);
+          total.expandByPoint(acc); found = true;
+        }
+      } else if (o.isMesh && o.geometry) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        var gb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+        if (!found) total.copy(gb); else total.union(gb);
+        found = true;
+      }
+    });
+    return (found && !total.isEmpty()) ? total : null;
+  }
+  function setPreviewInfo(msg) {
+    var el = $('previewInfo');
+    if (el) el.textContent = msg;
+  }
+  function markYawButtons(deg) {
+    document.querySelectorAll('.yaw-btn').forEach(function (b) {
+      b.classList.toggle('active', parseInt(b.getAttribute('data-deg'), 10) === (+deg || 0));
+    });
+  }
+  function initPreview() {
+    if (pv.ready) return true;
+    if (!window.THREE || !THREE.GLTFLoader) { setPreviewInfo('Preview වලට Three.js ඕනේ'); return false; }
+    var wrap = $('previewCanvasWrap');
+    if (!wrap) return false;
+    pv.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    var w = wrap.clientWidth || 420;
+    pv.renderer.setSize(w, 280);
+    pv.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    wrap.appendChild(pv.renderer.domElement);
+    pv.scene = new THREE.Scene();
+    pv.camera = new THREE.PerspectiveCamera(45, w / 280, 0.1, 2000);
+    pv.target = new THREE.Vector3(0, 1, 0);
+    pv.camera.position.set(5, 3.5, 7);
+    pv.camera.lookAt(pv.target);
+    var hemi = new THREE.HemisphereLight(0xd8f3dc, 0x2d4a32, 1.0);
+    pv.scene.add(hemi);
+    var sun = new THREE.DirectionalLight(0xffffff, 0.9);
+    sun.position.set(6, 10, 4);
+    pv.scene.add(sun);
+    pv.turn = new THREE.Group();
+    pv.scene.add(pv.turn);
+    var dragging = false, lx = 0, ly = 0;
+    var dom = pv.renderer.domElement;
+    dom.addEventListener('pointerdown', function (e) {
+      dragging = true; lx = e.clientX; ly = e.clientY;
+      if (dom.setPointerCapture && e.pointerId != null) { try { dom.setPointerCapture(e.pointerId); } catch (err) {} }
+    });
+    dom.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      pv.turn.rotation.y += (e.clientX - lx) * 0.01;
+      pv.camera.position.y = clamp(pv.camera.position.y + (e.clientY - ly) * 0.02, 0.4, 30);
+      pv.camera.lookAt(pv.target);
+      lx = e.clientX; ly = e.clientY;
+    });
+    dom.addEventListener('pointerup', function () { dragging = false; });
+    pv.renderer.setAnimationLoop(function () {
+      if (pv.mixer) pv.mixer.update(0.016);
+      pv.renderer.render(pv.scene, pv.camera);
+    });
+    pv.ready = true;
+    return true;
+  }
+  function loadPreviewForStop(i) {
+    if (!initPreview()) return;
+    var m = state.models[i];
+    if (!m) return;
+    markYawButtons(m.glbYawDeg || 0);
+    var f = files[i + ':glb'];
+    var url = null, revoke = false;
+    if (f) { url = URL.createObjectURL(f); revoke = true; }
+    else if (m.glb) url = m.glb;
+    else { setPreviewInfo('Stop ' + (i + 1) + ': GLB file එකක් තෝරන්න — preview එක මෙතන පේනවා'); return; }
+    while (pv.turn.children.length) pv.turn.remove(pv.turn.children[0]);
+    pv.mixer = null;
+    new THREE.GLTFLoader().load(url, function (gltf) {
+      if (revoke) URL.revokeObjectURL(url);
+      var scene = gltf.scene;
+      scene.traverse(function (o) {
+        if (o.isMesh) {
+          o.frustumCulled = false;
+          var mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach(function (mm) { if (mm) mm.side = THREE.DoubleSide; });
+        }
+      });
+      scene.updateMatrixWorld(true);
+      scene.traverse(function (o) {
+        if (o.isSkinnedMesh && o.skeleton) o.bind(o.skeleton, o.matrixWorld);
+      });
+      var box = computeGLBBounds(scene);
+      if (!box) { setPreviewInfo('Model එකේ bounds හදන්න බැරි වුණා'); return; }
+      var size = box.getSize(new THREE.Vector3());
+      var center = box.getCenter(new THREE.Vector3());
+      var len = Math.max(size.x, size.z) || 1;
+      var s = m.targetLengthM ? m.targetLengthM / len : 1;
+      var maxH = m.maxHeightM || 3.8;
+      if (size.y * s > maxH) s = maxH / (size.y || 1);
+      scene.position.set(-center.x, -box.min.y, -center.z);
+      var wrapG = new THREE.Group();
+      wrapG.add(scene);
+      wrapG.scale.set(s, s, s);
+      wrapG.rotation.y = (m.glbYawDeg || 0) * DEG;
+      pv.turn.add(wrapG);
+      var fitH = size.y * s, fitL = len * s;
+      pv.target.set(0, fitH / 2, 0);
+      var R = Math.max(fitL * 0.85, fitH, 2.5);
+      pv.camera.position.set(R * 0.85, fitH * 0.75 + 1, R * 1.25);
+      pv.camera.lookAt(pv.target);
+      pv.turn.rotation.set(0, 0, 0);
+      if (gltf.animations && gltf.animations.length && THREE.AnimationMixer) {
+        pv.mixer = new THREE.AnimationMixer(scene);
+        pv.mixer.clipAction(gltf.animations[0]).play();
+      }
+      setPreviewInfo('🦕 ' + (m.title || m.name) +
+        '\nඇත්ත bounds: ' + fmt(size.x, 2) + ' × ' + fmt(size.y, 2) + ' × ' + fmt(size.z, 2) + ' m' +
+        '\nPlayer fit: දිග ≈ ' + fmt(fitL, 1) + ' m · උස ≈ ' + fmt(fitH, 1) + ' m');
+    }, undefined, function (err) {
+      if (revoke) URL.revokeObjectURL(url);
+      setPreviewInfo('Preview load වුණේ නැහැ: ' + ((err && err.message) || err));
+    });
+  }
+
+  // ---------- Publish ----------
+  function showQr(tourId, cfg) {
+    var url = playerUrl(tourId);
+    var svg = makeQrSvg(url);
+    $('qrBox').hidden = false;
+    $('qrSvg').innerHTML = svg;
+    $('qrUrlText').textContent = url;
+    var open = $('qrOpenPlayer'); if (open) open.href = url;
+    var prev = $('btnPlayerPreview'); if (prev) prev.href = url;
+    var pt = $('printQrTitle'); if (pt) pt.textContent = cfg.tour.title || tourId;
+    var ps = $('printQrSvg'); if (ps) ps.innerHTML = svg;
+    var pu = $('printQrUrlText'); if (pu) pu.textContent = url;
+    var pst = $('printQrStops');
+    if (pst) {
+      pst.innerHTML = cfg.models.map(function (m, i) {
+        var d = '';
+        if (m.lat != null && cfg.location) d = ' — ' + fmt(haversine(cfg.location, { lat: m.lat, lon: m.lon }), 0) + ' m';
+        return (i + 1) + '. ' + esc(m.title || m.name) + esc(d);
+      }).join('<br>');
+    }
+    return url;
+  }
+  function publishTour() {
+    readTourForm();
+    if (!SUPA.url || !SUPA.anonKey) {
+      setStatus('❌ Supabase config නැහැ — js/supabase-config.js බලන්න', 'err');
+      return;
+    }
+    var tourId = slugify(state.tour.id || state.tour.title || 'tour');
+    state.tour.id = tourId;
+    $('fTourId').value = tourId;
+    if (!state.models.length) { setStatus('❌ මුලින්ම stop එකක් එකතු කරන්න', 'err'); return; }
+    var bad = -1;
+    state.models.forEach(function (m, i) {
+      if (bad < 0 && m.lat == null && m.lon == null && m.bearingDeg == null) bad = i;
+    });
+    if (bad >= 0) {
+      setStatus('❌ Stop ' + (bad + 1) + ' (' + (state.models[bad].name || '') + ') ට location එකක් නැහැ — 📍 GPS බොත්තමෙන් තැන ගන්න', 'err');
+      return;
+    }
+    var btn = $('btnPublish');
+    btn.disabled = true;
+    var entries = Object.keys(files);
+    var chain = Promise.resolve();
+    entries.forEach(function (key) {
+      chain = chain.then(function () {
+        var f = files[key];
+        var path;
+        if (key === 'map') path = storagePath(tourId, 'map', 'image', f);
+        else {
+          var parts = key.split(':');
+          path = storagePath(tourId, parts[0], parts[1], f);
+        }
+        setStatus('⬆️ Uploading ' + f.name + ' …');
+        return uploadFile(path, f);
+      });
+    });
+    chain = chain.then(function () {
+      setStatus('💾 Tour එක save කරනවා …');
+      var cfg = buildConfig(state, 'remote', {
+        files: files,
+        urlFor: function (i, field, f) { return publicUrl(storagePath(tourId, i, field, f)); }
+      });
+      return upsertTourRow(tourId, cfg).then(function () { return cfg; });
+    }).then(function (cfg) {
+      var url = showQr(tourId, cfg);
+      // state එකේ paths අලුත් URLs වලට යාවත්කාලීන කරනවා (නැවත publish එකට)
+      state = normalizeImported(cfg);
+      files = {};
+      syncTourForm();
+      renderStops();
+      saveDraft();
+      setStatus('✅ Publish වුණා!\n' + url + '\nQR එක print කරලා තැන් වල තියන්න.', 'ok');
+      toast('🚀 Publish වුණා — QR එක ලෑස්තියි');
+    }).catch(function (err) {
+      setStatus('❌ ' + ((err && err.message) || err), 'err');
+    }).then(function () {
+      btn.disabled = false;
+    });
+  }
+  function downloadConfig() {
+    readTourForm();
+    var cfg = buildConfig(state, 'local', { files: files });
+    var text = configToJS(cfg);
+    var blob = new Blob([text], { type: 'text/javascript' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'config.js';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    toast('⬇️ config.js download කළා — files Models/ Media/ වලට දාන්න');
+  }
+  function importConfigText(text) {
+    var w = {};
+    new Function('window', text)(w);
+    if (!w.DINO_CONFIG) throw new Error('DINO_CONFIG හමුවුණේ නැහැ');
+    state = normalizeImported(w.DINO_CONFIG);
+    files = {};
+    selectedStop = 0;
+    if (!state.models.length) state.models.push(blankStop(1));
+    syncTourForm();
+    renderStops();
+    saveDraft();
+    loadPreviewForStop(0);
+    toast('✅ Config import කළා');
+  }
+
+  // ---------- boot ----------
+  function bootStudio() {
+    var draft = loadDraft();
+    state = draft ? normalizeImported(draft) : (window.DINO_CONFIG ? normalizeImported(window.DINO_CONFIG) : defaultConfig());
+    if (!state.models.length) state.models.push(blankStop(1));
+    files = {};
+    selectedStop = 0;
+
+    $('tourPanel').addEventListener('input', function () { readTourForm(); saveDraft(); });
+    $('tourPanel').addEventListener('change', function () { readTourForm(); saveDraft(); });
+    $('fMapAutoBounds').addEventListener('change', function () { toggleMapBoundsFields(); readTourForm(); saveDraft(); });
+    $('fMapFile').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      if (f) { files['map'] = f; updateMapFileName(); saveDraft(); }
+    });
+    $('btnBaseGps').addEventListener('click', function () {
+      captureGps(function (lat, lon) {
+        $('fBaseLat').value = String(lat);
+        $('fBaseLon').value = String(lon);
+        readTourForm(); saveDraft();
+        toast('📍 Base තැන ගත්තා: ' + fmt(lat, 6) + ', ' + fmt(lon, 6));
+      });
+    });
+    $('btnAddStop').addEventListener('click', addStop);
+    document.querySelectorAll('.yaw-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var deg = parseInt(b.getAttribute('data-deg'), 10) || 0;
+        var m = state.models[selectedStop];
+        if (!m) return;
+        m.glbYawDeg = deg;
+        var wrap = $('stopListEditor');
+        var card = wrap && wrap.children[selectedStop];
+        var sel = card && card.querySelector('.f-gyaw');
+        if (sel) sel.value = String(deg);
+        markYawButtons(deg);
+        saveDraft();
+        loadPreviewForStop(selectedStop);
+      });
+    });
+    $('btnPublish').addEventListener('click', publishTour);
+    $('btnDownloadConfig').addEventListener('click', downloadConfig);
+    $('btnPrintQr').addEventListener('click', function () { window.print(); });
+    $('btnCopyQrLink').addEventListener('click', function () {
+      var url = $('qrUrlText').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { toast('🔗 Link copy කළා'); });
+      }
+    });
+    $('btnNewTour').addEventListener('click', function () {
+      state = defaultConfig();
+      state.models.push(blankStop(1));
+      files = {};
+      selectedStop = 0;
+      syncTourForm();
+      renderStops();
+      saveDraft();
+      $('qrBox').hidden = true;
+      setStatus('අලුත් tour එකක් පටන් ගත්තා.');
+      toast('➕ අලුත් tour එකක්');
+    });
+    $('btnImportCfg').addEventListener('click', function () { $('fileImportCfg').click(); });
+    $('fileImportCfg').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try { importConfigText(String(reader.result)); }
+        catch (e) { toast('❌ Import වුණේ නැහැ: ' + e.message); setStatus('❌ ' + e.message, 'err'); }
+      };
+      reader.readAsText(f);
+      this.value = '';
+    });
+
+    syncTourForm();
+    renderStops();
+    selectStop(0, true);
+  }
+
+  window.TourStudio = {
+    buildConfig: buildConfig,
+    buildLocalConfig: function (cfg, filesMap) { return buildConfig(cfg, 'local', { files: filesMap || {} }); },
+    buildRemoteConfig: function (cfg, filesMap, urlFor) { return buildConfig(cfg, 'remote', { files: filesMap || {}, urlFor: urlFor }); },
+    configToJS: configToJS,
+    makeQrSvg: makeQrSvg,
+    playerUrl: playerUrl,
+    slugify: slugify,
+    sanitizeFileName: sanitizeFileName,
+    normalizeImported: normalizeImported,
+    storagePath: storagePath,
+    getState: function () { return state; }
+  };
+
+  if (typeof document !== 'undefined' && document.getElementById &&
+      document.createElement('div').querySelectorAll) {
+    bootStudio();
+  }
+})();
