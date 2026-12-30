@@ -1,5 +1,5 @@
 // ============================================================
-// DinoFactory — 절차적(procedural) ඩයිනොසර් මොඩල් හදනයි
+// DinoFactory — procedural ඩයිනොසර් මොඩල් හදනයි (+ 6ft මනුස්ස reference එක)
 // ------------------------------------------------------------
 // window.DinoFactory.create(species, {name, color})
 //   species: 'rex' | 'trike' | 'raptor' | 'stego'
@@ -32,13 +32,16 @@
   }
 
   function leg(parent, material, x, z, len, rad, phase) {
+    // ★ පාද පොළොවෙහි (y=0) හරියටම තියෙන්න: පා පેટියේ උසින් අඩක් තමයි
+    //   පාද කේ පහළ මට්ටම. කලින් +0.42 නිසා පාද 0.4 m ක් උඩ පාවුණා.
+    var footH = rad * 1.1;
     var hip = new THREE.Group();
-    hip.position.set(x, len + 0.42, z);
+    hip.position.set(x, len + footH / 2, z);
     parent.add(hip);
     var upper = part(hip, new THREE.CylinderGeometry(rad, rad * 0.8, len, 8), material, 0, -len / 2, 0);
     upper.castShadow = true;
-    part(hip, new THREE.BoxGeometry(rad * 3.4, rad * 1.1, rad * 2.2), material,
-      rad * 0.9, -len - 0.02, 0);
+    part(hip, new THREE.BoxGeometry(rad * 3.4, footH, rad * 2.2), material,
+      rad * 0.9, -len, 0);
     hip.userData.phase = phase;
     return hip;
   }
@@ -94,10 +97,14 @@
     var extra = {};
     var height = 2.6;
     var radius = 2.2;
+    // ඇත්ත මීටර් ප්‍රමාණයට scale කරන සාධකය (group origin = පොළොව, y=0).
+    // මනුස්සයා 6ft = 1.83 m; T-Rex උස ≈ 3.8 m — මේකෙන් සසඳන්න පුළුවන්.
+    var baseScale = new THREE.Vector3(1, 1, 1);
     var phase = ((opts.name || species).length * 1.7) % 6.28;
 
     if (species === 'rex') {
-      height = 3.4; radius = 2.6;
+      height = 3.8; radius = 2.8;
+      baseScale.set(1.5, 1.15, 1.22);   // දිග ≈ 10 m, උස ≈ 3.8 m
       // පහළ ශරීරය
       part(body, new THREE.SphereGeometry(1, 18, 14), bodyMat, 0, 1.75, 0, 0, 0, 0, 1.55, 1.05, 0.95);
       part(body, new THREE.SphereGeometry(1, 16, 12), bellyMat, 0.25, 1.45, 0, 0, 0, 0, 1.3, 0.8, 0.78);
@@ -123,7 +130,8 @@
       legs.push(leg(body, darkMat, -0.75, 0.55, 1.45, 0.36, Math.PI));
       legs.push(leg(body, darkMat, -0.75, -0.55, 1.45, 0.36, 0));
     } else if (species === 'trike') {
-      height = 2.7; radius = 2.5;
+      height = 3.0; radius = 2.6;
+      baseScale.set(1.35, 1.12, 1.15);  // දිග ≈ 8 m, උස ≈ 3.0 m
       part(body, new THREE.SphereGeometry(1, 18, 14), bodyMat, 0, 1.45, 0, 0, 0, 0, 1.7, 1.0, 1.05);
       part(body, new THREE.SphereGeometry(1, 16, 12), bellyMat, 0.1, 1.2, 0, 0, 0, 0, 1.45, 0.78, 0.88);
       head.position.set(1.65, 1.55, 0);
@@ -146,7 +154,8 @@
       legs.push(leg(body, darkMat, -1.0, 0.62, 1.0, 0.34, Math.PI));
       legs.push(leg(body, darkMat, -1.0, -0.62, 1.0, 0.34, 0));
     } else if (species === 'raptor') {
-      height = 2.0; radius = 1.7; group.scale.setScalar(0.78);
+      height = 1.7; radius = 1.6;
+      baseScale.set(0.66, 0.66, 0.66);  // උස ≈ 1.7 m (මනුස්සයෙක් තරම්), දිග ≈ 4 m
       part(body, new THREE.SphereGeometry(1, 18, 14), bodyMat, 0, 1.5, 0, 0, 0, 0.08, 1.45, 0.92, 0.82);
       part(body, new THREE.SphereGeometry(1, 16, 12), bellyMat, 0.2, 1.28, 0, 0, 0, 0, 1.2, 0.7, 0.66);
       head.position.set(1.2, 2.05, 0);
@@ -172,7 +181,8 @@
       legs.push(leg(body, darkMat, -0.55, -0.42, 1.45, 0.24, 0));
     } else { // stego (default)
       species = 'stego';
-      height = 2.6; radius = 2.6;
+      height = 3.7; radius = 2.8;
+      baseScale.set(1.5, 1.35, 1.25);   // දිග ≈ 9 m, පිට කටු තෙක් උස ≈ 3.7 m
       part(body, new THREE.SphereGeometry(1, 18, 14), bodyMat, 0, 1.4, 0, 0, 0, 0, 1.75, 1.05, 1.05);
       part(body, new THREE.SphereGeometry(1, 16, 12), bellyMat, 0.05, 1.15, 0, 0, 0, 0, 1.5, 0.8, 0.9);
       head.position.set(1.8, 1.0, 0);
@@ -218,12 +228,14 @@
     group.add(ring);
 
     group.userData.clickable = true;
+    group.scale.set(baseScale.x, baseScale.y, baseScale.z);
 
     function update(t, focused) {
       var sp = focused ? 1.5 : 1.0;
       var amp = focused ? 1.7 : 1.0;
-      body.position.y = Math.sin(t * 2.1 * sp + phase) * 0.045 * amp;
-      body.rotation.z = Math.sin(t * 1.3 * sp + phase) * 0.015 * amp;
+      // ★ පාද පොළොවෙහි තියෙන්න ඕනේ නිසා ඇඟ උඩට පහළට යන්නේ නැහැ.
+      body.position.y = 0;
+      body.rotation.z = Math.sin(t * 1.3 * sp + phase) * 0.006 * amp;
       if (tail) tail.rotation.y = Math.sin(t * 1.6 * sp + phase) * 0.16 * amp;
       if (head) {
         head.rotation.z = Math.sin(t * 1.8 * sp + phase + 1) * 0.07 * amp;
@@ -231,7 +243,8 @@
       }
       if (jaw) jaw.rotation.z = -0.06 - (Math.sin(t * 2.4 * sp + phase) * 0.5 + 0.5) * 0.16 * (focused ? 1 : 0.55);
       for (var i = 0; i < legs.length; i++) {
-        legs[i].rotation.z = Math.sin(t * 2.3 * sp + phase + legs[i].userData.phase) * 0.14 * amp;
+        // පාද පාමුල තියෙන්න: ඉතා සුළු පැද්දීමක් විතරයි (ඇවිදින එකක් වගේ පෙනෙන්නේ නැහැ)
+        legs[i].rotation.z = Math.sin(t * 2.3 * sp + phase + legs[i].userData.phase) * 0.035 * amp;
       }
       if (extra.plates) {
         for (var p = 0; p < extra.plates.length; p++) {
@@ -241,12 +254,63 @@
       ring.material.opacity += ((focused ? 0.9 : 0) - ring.material.opacity) * 0.12;
       var rs = 1 + Math.sin(t * 3) * (focused ? 0.045 : 0);
       ring.scale.set(rs, rs, 1);
-      if (focused) group.scale.setScalar(species === 'raptor' ? 0.78 * 1.03 : 1.03);
-      else group.scale.setScalar(species === 'raptor' ? 0.78 : 1);
+      // ★ තේරුවාම වුවත් ඇත්ත ප්‍රමාණය වෙනස් වෙන්නේ නැහැ (උස තහවුරුයි).
+      group.scale.set(baseScale.x, baseScale.y, baseScale.z);
     }
 
     return { group: group, update: update, height: height, radius: radius, color: color, species: species };
   }
 
-  window.DinoFactory = { create: create };
+  // 6ft (=1.83 m) මනුස්සයා — ඩයිනොසර් උස සසඳන්න reference එක.
+  // පාද y=0 තට්ටුවෙහි, මුදුන 1.83 m.
+  function createHuman(opts) {
+    opts = opts || {};
+    var shirt = mat(opts.color == null ? 0x3a86ff : opts.color, 0.9);
+    var pants = mat(0x2b2d42, 0.95);
+    var skin = mat(0xe8b48c, 0.8);
+    var shoe = mat(0xf5f1e3, 0.7);
+
+    var group = new THREE.Group();
+    [-1, 1].forEach(function (s) {
+      // කකුල් + සපත්තු (පොළොවෙහි හරියටම)
+      part(group, new THREE.CylinderGeometry(0.065, 0.075, 0.82, 8), pants, 0, 0.48, s * 0.11);
+      part(group, new THREE.BoxGeometry(0.24, 0.07, 0.11), shoe, 0.05, 0.035, s * 0.11);
+      // අත් පහළට
+      part(group, new THREE.CylinderGeometry(0.045, 0.055, 0.62, 8), skin, 0, 1.16, s * 0.25);
+      part(group, new THREE.SphereGeometry(0.055, 8, 6), skin, 0, 0.83, s * 0.25);
+    });
+    part(group, new THREE.BoxGeometry(0.24, 0.18, 0.34), pants, 0, 0.95, 0);
+    part(group, new THREE.CylinderGeometry(0.13, 0.17, 0.58, 10), shirt, 0, 1.24, 0);
+    part(group, new THREE.SphereGeometry(0.17, 10, 8), shirt, 0, 1.5, 0, 0, 0, 0, 1, 0.75, 1.25);
+    part(group, new THREE.CylinderGeometry(0.055, 0.055, 0.09, 8), skin, 0, 1.57, 0);
+    part(group, new THREE.SphereGeometry(0.145, 14, 12), skin, 0, 1.685, 0);
+    part(group, new THREE.SphereGeometry(0.025, 6, 5), mat(0x1a1a1a, 0.4), 0.12, 1.71, 0.06);
+    part(group, new THREE.SphereGeometry(0.025, 6, 5), mat(0x1a1a1a, 0.4), 0.12, 1.71, -0.06);
+    // කැප් එක
+    part(group, new THREE.SphereGeometry(0.15, 12, 8), mat(0xd90429, 0.8), -0.01, 1.76, 0, 0, 0, 0, 1, 0.55, 1);
+    part(group, new THREE.BoxGeometry(0.16, 0.03, 0.14), mat(0xd90429, 0.8), 0.16, 1.75, 0);
+
+    var shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.55, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3 })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.015;
+    group.add(shadow);
+    var ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.74, 36),
+      new THREE.MeshBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    group.add(ring);
+
+    function update(t) {
+      var rs = 1 + Math.sin(t * 2) * 0.03;
+      ring.scale.set(rs, rs, 1);
+    }
+    return { group: group, update: update, height: 1.83, radius: 0.6, color: 0x3a86ff, species: 'human' };
+  }
+
+  window.DinoFactory = { create: create, createHuman: createHuman };
 })();

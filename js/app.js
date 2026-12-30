@@ -9,7 +9,8 @@
 //       d   = haversine(smoothPos, anchor)
 //       brg = bearingTo(smoothPos, anchor)
 //       group.position.set(d*sin(brg), 0, -d*cos(brg))   // ENU: x=නැගෙනහිර, z=දකුණ, −z=උතුර
-//       group.rotation.y = -brg   (මොඩලය හිස +X නිසා පැති(profile) පෙනෙන සේ)
+//       group.rotation.y = fixedYaw (anchor වගේම එකවරක් lock කළ අගය —
+//       ඔබ වටේ ඇවිදද්දීත් මොඩලය ලෝකයේ එක දිශාවකටම හැරිලා තියෙනවා)
 //   මොඩලය කවදාවත් camera එකේ child කෙනෙක් නොවෙයි —
 //   ඒ නිසා දුරකථනය ගියත්/හැරුණත් වෙනස් වෙන්නේ ඇඟට සාපේක්ෂ
 //   දුරයි දිශාවයි විතරයි. GPS හැලුණාට anchor එක හෙල්ලෙන්නේ නැහැ.
@@ -79,7 +80,9 @@
     manualPitch: 0,
     xrActive: false,
     camOn: false,
-    camStream: null
+    camStream: null,
+    showHuman: false,       // 6ft මනුස්ස reference එක පෙන්වනවද
+    humanRef: null          // {group, update} — lazily හදනවා
   };
 
   var modelSpecs = (cfg.models || []).map(function (m) {
@@ -168,7 +171,13 @@
     var created = window.DinoFactory.create(spec.species, { name: spec.name, color: spec.color });
     // ★ anchor එක මෙතනදී එකවරක් හදලා lock කරනවා — ඊට පස්සේ කිසිදා වෙනස් වෙන්නේ නැහැ
     var anchor = offsetPos(state.baseLoc, spec.bearingDeg, spec.distanceM);
+    // ★ හිස දිශාවත් anchor එක වගේම එකවරක් lock කරනවා. මොඩලය හිස +X:
+    //   rotation.y = (90 − faceDeg) විට හිස faceDeg compass දිශාවට යනවා.
+    //   faceDeg නොදුන්නොත් මූලයේ සිට profile එක පේන සේ (bearing+90) ගන්නවා.
+    var faceDeg = (spec.yawDeg == null ? norm360(spec.bearingDeg + 90) : spec.yawDeg);
+    var fixedYawRad = (90 - faceDeg) * DEG + dinos.length * 0.12;
     created.group.userData.dinoIndex = dinos.length;
+    created.group.rotation.y = fixedYawRad;
     worldGroup.add(created.group);
     var entry = {
       dino: created,
@@ -179,6 +188,9 @@
       color: spec.color,
       bearingDeg: spec.bearingDeg,
       distanceM: spec.distanceM,
+      faceDeg: faceDeg,
+      fixedYawRad: fixedYawRad,
+      heightM: created.height || 0,
       distance: Infinity,
       bearing: 0
     };
@@ -208,14 +220,41 @@
       d.bearing = brg;
       var br = brg * DEG;
       // ENU → Three: x = d·sin(brg) (නැගෙනහිර), z = −d·cos(brg) (උතුර −z)
+      // y සෑමවිටම 0 — පාද පොළොවෙහිම තියෙනවා (GPS/පිහිටීමෙන් උස වෙනස් වෙන්නේ නැහැ).
       d.group.position.set(dist * Math.sin(br), 0, -dist * Math.cos(br));
-      // මොඩලය +X හිසින් ඇත — rotation.y = −brg විට හිස පරිශීලකයාට
-      // පැත්තෙන්(perpendicular) එන සේ profile එක පේනවා,
-      // user ගමන් කරද්දී බැරිවුවාට කමක් නැහැ, තැන වෙනස් වෙන්නේ නැහැ.
-      d.group.rotation.y = -br + i * 0.12;
+      // ★ දිශාව fixed: ඔබ වටේ ඇවිද්දට මොඩලය ඔබ දිහා හැරෙන්නේ නැහැ.
+      //   ඉදිරිය/පැත්ත/පිටුපස දැකීමෙන් වටේ ඇවිදින හැඟීම ලැබෙනවා.
+      d.group.rotation.y = d.fixedYawRad;
       d.group.visible = dist <= RADIUS_M;
       d.dino.update(t, i === selected && d.group.visible);
     }
+    updateHumanRef(t);
+  }
+
+  // 6ft මනුස්සයා: තේරුණු ඩයිනොසර් කෙනාගේ පැත්තේම, පොළොවෙහි සිටගෙන ඉන්නවා.
+  // anchor එක වෙනස් නොවෙන නිසා ඔබ වටේ ගියත් මනුස්සයා ඩයිනොසර් ළඟම තියෙනවා.
+  function ensureHumanRef() {
+    if (state.humanRef) return state.humanRef;
+    if (!window.DinoFactory.createHuman) return null;
+    state.humanRef = window.DinoFactory.createHuman({});
+    worldGroup.add(state.humanRef.group);
+    return state.humanRef;
+  }
+  function updateHumanRef(t) {
+    var h = state.humanRef;
+    if (!h) return;
+    var d = (selected >= 0 && selected < dinos.length) ? dinos[selected] : null;
+    h.group.visible = !!(state.showHuman && d && state.smoothPos && d.group.visible);
+    if (!h.group.visible) return;
+    // ඩයිනොසර් හිස දිශාවට ලම්බකව, මීටර් ~3ක් පැත්තෙන් සිටිනවා
+    var sideDist = (d.dino.radius || 2.5) + 1.4;
+    var yaw = d.fixedYawRad;
+    var sx = Math.sin(yaw), sz = Math.cos(yaw);       // local +Z → world දිශාව
+    h.group.rotation.y = yaw;
+    h.group.position.set(
+      d.group.position.x + sx * sideDist, 0,
+      d.group.position.z + sz * sideDist);
+    h.update(t);
   }
 
   // ---------- කැමරාව ----------
@@ -239,28 +278,42 @@
   }
 
   // deviceorientation → north-aligned yaw/pitch හරියටම (roll අයින් කරලා)
+  // ★ iPhone fix එක: කලින් iOS වලට beta වලින් හදපු pitch එක වැරදි සලකුනකින්
+  //   තිබුණා (phone අහසට උස්සද්දී සතා උඩට ගියා). දැන් හැම platform එකේම
+  //   එකම quaternion ක්‍රමය (DeviceOrientationControls එකේ ක්‍රමයම) පාවිච්චි
+  //   කරනවා, screen orientation එකත් එක්ක. iOS compass heading එක තිබුණොත්
+  //   yaw එකට ඒක ගන්නවා, pitch එක quaternion එකෙන්ම ගන්නවා.
   var _euler = new THREE.Euler();
   var _q = new THREE.Quaternion();
   var _qFix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  var _qScreen = new THREE.Quaternion();
+  var _zee = new THREE.Vector3(0, 0, 1);
   var _fwd = new THREE.Vector3();
-  function onOrientation(e) {
-    if (e.alpha == null && e.webkitCompassHeading == null) return;
-    var heading, pitch = state.pitchDeg;
-    if (e.webkitCompassHeading != null) {
-      heading = e.webkitCompassHeading;              // iOS: ඇත්ත compass දිශාව
-      // pitch තක්සේරුව (beta පදනම් කරගෙන සරලව):
-      var b = e.beta || 0;
-      pitch = clamp(90 - Math.abs(b), -60, 60) * (b < 0 ? -1 : 1);
-      if (cfg.invertPitch) pitch = -pitch;
-    } else {
-      _euler.set((e.beta || 0) * DEG, (e.alpha || 0) * DEG, -(e.gamma || 0) * DEG, 'YXZ');
-      _q.setFromEuler(_euler).multiply(_qFix);
-      _fwd.set(0, 0, -1).applyQuaternion(_q);
-      var yawDeg = Math.atan2(-_fwd.x, -_fwd.z) / DEG;     // Three camera yaw
-      heading = norm360(-yawDeg);                          // clockwise, උතුරෙන්
-      pitch = Math.asin(clamp(_fwd.y, -1, 1)) / DEG;
-      if (cfg.invertPitch) pitch = -pitch;
+  function screenAngleRad() {
+    var a = 0;
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+      a = window.screen.orientation.angle;
+    } else if (typeof window.orientation === 'number') {
+      a = window.orientation;
     }
+    return a * DEG;
+  }
+  function onOrientation(e) {
+    if (e.alpha == null && e.beta == null && e.webkitCompassHeading == null) return;
+    var heading = null, pitch = state.pitchDeg;
+    if (e.alpha != null) {
+      _euler.set((e.beta || 0) * DEG, (e.alpha || 0) * DEG, -(e.gamma || 0) * DEG, 'YXZ');
+      _q.setFromEuler(_euler);
+      _q.multiply(_qFix);                                        // device → camera
+      _q.multiply(_qScreen.setFromAxisAngle(_zee, -screenAngleRad()));
+      _fwd.set(0, 0, -1).applyQuaternion(_q);
+      var yawDeg = Math.atan2(-_fwd.x, -_fwd.z) / DEG;           // Three camera yaw
+      heading = norm360(-yawDeg);                                // clockwise, උතුරෙන්
+      pitch = Math.asin(clamp(_fwd.y, -1, 1)) / DEG;             // + = උඩ බැලීම
+    }
+    if (e.webkitCompassHeading != null) heading = e.webkitCompassHeading;  // iOS compass
+    if (heading == null) return;
+    if (cfg.invertPitch) pitch = -pitch;
     if (state.headingDeg == null) {
       state.headingDeg = heading; state.pitchDeg = pitch;
     } else {
@@ -337,16 +390,20 @@
     var p = { lat: fix.lat, lon: fix.lon };
     if (!state.smoothPos) { state.smoothPos = p; return; }
     var jump = haversine(state.smoothPos, p);
-    if (jump > 120) { state.smoothPos = p; return; }        // ලොකු පැන්නුමක් → snap
-    // අක්ෂාංශ/දේශාංශ දෙකම exponential smoothing (0.18)
+    if (jump > 150) { state.smoothPos = p; return; }        // ලොකු පැන්නුමක් → snap
+    // accuracy එක අනුව smoothing: නිරවද්‍ය fix නම් ඉක්මනට අනුගමනය කරනවා
+    // (වටේ ඇවිදීමේදී lag අඩුයි), දුර්වල fix නම් ස්ථාවරව තියෙනවා.
+    var acc = fix.accuracy || 25;
+    var a = acc <= 6 ? 0.4 : acc <= 12 ? 0.3 : acc <= 25 ? SMOOTH : acc <= 50 ? 0.1 : 0.05;
+    if (jump > 25 && acc <= 12) a = Math.max(a, 0.6);       // ඇත්තටම ගියා නම් ඉක්මනට
     state.smoothPos = {
-      lat: state.smoothPos.lat + (p.lat - state.smoothPos.lat) * SMOOTH,
-      lon: state.smoothPos.lon + (p.lon - state.smoothPos.lon) * SMOOTH
+      lat: state.smoothPos.lat + (p.lat - state.smoothPos.lat) * a,
+      lon: state.smoothPos.lon + (p.lon - state.smoothPos.lon) * a
     };
   }
 
   function onGpsOk(pos) {
-    var fix = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    var fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: pos.coords.accuracy };
     state.rawPos = fix;
     state.gpsAccuracy = pos.coords.accuracy;
     smoothFix(fix);
@@ -361,7 +418,11 @@
     updateLocBadges();
   }
   function onGpsErr(err) {
-    setBadge('gpsBadge', '📍 GPS නැහැ (' + (err && err.message ? err.message : 'error') + ')', 'warn');
+    if (err && err.code === 1) {
+      setBadge('gpsBadge', '📍 GPS අවසර නැහැ — 🧭 panel එකෙන් බලන්න', 'warn');
+    } else {
+      setBadge('gpsBadge', '📍 GPS නැහැ (' + (err && err.message ? err.message : 'error') + ')', 'warn');
+    }
   }
 
   var watchId = null;
@@ -457,6 +518,7 @@
       var relTxt = rel == null ? '' :
         (Math.abs(rel) <= 25 ? ' · ඉදිරියෙහි' : rel > 0 ? ' · දකුණට ' + fmt(Math.abs(rel), 0) + '°' : ' · වමට ' + fmt(Math.abs(rel), 0) + '°');
       metaEl.textContent = '📏 ' + fmt(d.distance, 1) + ' m · 🧭 ' + fmt(d.bearing, 0) + '°' + relTxt +
+        (d.heightM ? ' · උස ' + fmt(d.heightM, 1) + ' m' : '') +
         (d.distance > RADIUS_M ? ' · තව මීටර් ' + fmt(d.distance - RADIUS_M, 0) + 'ක් ළඟට එන්න' : '');
     }
     hintEl.textContent = 'ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න';
@@ -588,6 +650,12 @@
       var entry = addDino(spec);
       if (entry) { selectDino(dinos.length - 1); updateLocReadout(); }
     });
+    var btnHuman = $('btnHuman');
+    if (btnHuman) btnHuman.addEventListener('click', function () {
+      state.showHuman = !state.showHuman;
+      btnHuman.classList.toggle('active', state.showHuman);
+      if (state.showHuman) ensureHumanRef();
+    });
     $('btnXR').addEventListener('click', startXR);
     $('btnCalibrate').addEventListener('click', function () {
       $('calPanel').hidden = !$('calPanel').hidden;
@@ -717,7 +785,7 @@
     chooseBase: chooseBase,
     anchors: function () {
       return dinos.map(function (d) {
-        return { name: d.name, lat: d.anchor.lat, lon: d.anchor.lon, distanceM: d.distance, bearingDeg: d.bearing };
+        return { name: d.name, lat: d.anchor.lat, lon: d.anchor.lon, distanceM: d.distance, bearingDeg: d.bearing, fixedYawRad: d.fixedYawRad, rotationY: d.group.rotation.y, groupY: d.group.position.y, heightM: d.heightM, scaleY: d.group.scale.y };
       });
     },
     selectDino: selectDino,
