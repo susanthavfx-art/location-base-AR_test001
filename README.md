@@ -1,5 +1,8 @@
 # 🦖 ඔබේ වීදියේ ඩයිනොසර් — Location-based AR
 
+▶️ **Player (user UI):** <https://susanthavfx-art.github.io/location-base-AR_test001/>  
+🎬 **Tour Studio (creator app):** <https://susanthavfx-art.github.io/location-base-AR_test001/studio.html>
+
 දුරකථනයේ කැමරාව හරහා ඔබේ අවට ඩයිනොසර්වන් පෙන්වන WebXR/AR + Three.js demo එකක්.
 වෙනස: ඩයිනොසර්වන් **එක තැනකටම අලවූ (anchored)** නිසා GPS හැලුණාට ඒවා මෙහෙට
 මෙහෙට ඇවිදින්නේ නැහැ.
