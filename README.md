@@ -212,6 +212,10 @@ files `Models/` වලටයි media `Media/` වලටයි upload කරන�
 > project එකක් pause කරලා අලුත් එක හදලා, එතනත් මේ schema එක run කරලා
 > `supabase-config.js` එකේ url/key එක අලුත් කරන්න විතරයි ඕනේ.
 
+> 🔒 Studio එකට **login** වෙලා ඉන්න organizer ට විතරයි publish කරන්න පුළුවන්
+> (පළවෙනි පාර account එකක් හදන්න ඕනේ). QR එකෙන් එන visitors ලට tour එක
+> බලන්න විතරයි — හදන්න/වෙනස් කරන්න බැහැ, Studio link එකත් පෙන්වන්නේ නැහැ.
+
 ## ගොනු ව්‍යුහය
 
 ```

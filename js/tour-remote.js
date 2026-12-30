@@ -6,11 +6,21 @@
 // app.js එක boot වෙන්නේ මේ promise එක resolve වුණාට පස්සේ —
 // ඒ නිසා මේකට timeout එකක් අනිවාර්යයි (නැත්නම් හෙමින් network
 // එකකදී app එකම හිර වෙනවා).
+// QR එකෙන් (?t=) ආව visitors ලට start screen එකේ Studio link
+// එක පෙන්වන්නේ නැහැ — tours හදන්නේ organizer විතරයි.
 // ============================================================
 (function () {
   try {
-    if (!window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url) return;
     var m = /[?&]t=([^&]+)/.exec(window.location.search || '');
+    if (m) {
+      try {
+        if (document.querySelector) {
+          var sl = document.querySelector('.start-studio');
+          if (sl) sl.style.display = 'none';
+        }
+      } catch (e2) {}
+    }
+    if (!window.SUPABASE_CONFIG || !window.SUPABASE_CONFIG.url) return;
     if (!m) return;
     var tourId = decodeURIComponent(m[1]);
     var sc = window.SUPABASE_CONFIG;
