@@ -5,22 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f2fa">
   <title>Tour Studio — Event AR හදන්න (Creator)</title>
-  <link rel="stylesheet" href="css/studio.css?v=20261230-7">
+  <link rel="stylesheet" href="css/studio.css?v=20261230-11">
 </head>
 <body>
   <header class="studio-head">
     <div>
       <h1>🎬 Tour Studio</h1>
-      <p class="sub">Event AR tour එක හදලා publish කරන්න — stops, models, සිතියම, QR.</p>
+      <p class="sub" data-en="Create &amp; publish an event AR tour — stops, models, map, QR." data-si="Event AR tour එක හදලා publish කරන්න — stops, models, සිතියම, QR.">Event AR tour එක හදලා publish කරන්න — stops, models, සිතියම, QR.</p>
     </div>
     <div class="head-actions">
-      <button id="btnNewTour" type="button" class="btn ghost">➕ අලුත් tour</button>
-      <button id="btnImportCfg" type="button" class="btn ghost">📥 config.js import</button>
+      <button id="btnNewTour" type="button" class="btn ghost" data-en="➕ New tour" data-si="➕ අලුත් tour">➕ අලුත් tour</button>
+      <button id="btnImportCfg" type="button" class="btn ghost" data-en="📥 Import config.js" data-si="📥 config.js import">📥 config.js import</button>
       <input id="fileImportCfg" type="file" accept=".js,.txt" hidden>
       <span id="authUserInfo" class="auth-user" hidden></span>
       <button id="btnLogout" type="button" class="btn ghost small" hidden>🚪 Logout</button>
-      <button id="btnChangePw" type="button" class="btn ghost small" hidden>🔑 Password වෙනස් කරන්න</button>
-      <a id="btnPlayerPreview" class="btn ghost" href="index.html" target="_blank" rel="noopener">▶️ Player preview</a>
+      <button id="btnChangePw" type="button" class="btn ghost small" hidden data-en="🔑 Change password" data-si="🔑 Password වෙනස් කරන්න">🔑 Password වෙනස් කරන්න</button>
+      <button id="btnLang" type="button" class="btn ghost small">🌐 English</button>
+      <a id="btnPlayerPreview" class="btn ghost" href="index.html" target="_blank" rel="noopener" data-en="▶️ Player preview" data-si="▶️ Player preview">▶️ Player preview</a>
       <a id="btnShareTop" class="btn share" href="#publishPanel" hidden>🚀 Publish &amp; share</a>
     </div>
   </header>
@@ -28,14 +29,14 @@
   <!-- Login gate එක (organizer ට විතරයි) -->
   <section id="authGate" class="auth-gate" hidden>
     <div class="panel auth-card">
-      <h2>🔐 Studio එකට login වෙන්න</h2>
-      <p class="hint">Tours හදන්න / publish කරන්න පුළුවන් organizer ට විතරයි — මේ platform එකේ තියෙන්නේ organizer account එක විතරයි, අලුත් accounts හදන්න බැහැ.</p>
+      <h2 data-en="🔐 Sign in to Studio" data-si="🔐 Studio එකට login වෙන්න">🔐 Studio එකට login වෙන්න</h2>
+      <p class="hint" data-en="Only the organizer can create / publish tours — this platform has just the organizer account; new accounts can't be created." data-si="Tours හදන්න / publish කරන්න පුළුවන් organizer ට විතරයි — මේ platform එකේ තියෙන්නේ organizer account එක විතරයි, අලුත් accounts හදන්න බැහැ.">Tours හදන්න / publish කරන්න පුළුවන් organizer ට විතරයි — මේ platform එකේ තියෙන්නේ organizer account එක විතරයි, අලුත් accounts හදන්න බැහැ.</p>
       <label>Email<input id="authEmail" type="email" autocomplete="username" placeholder="you@example.com"></label>
       <label>Password<input id="authPassword" type="password" autocomplete="current-password"></label>
       <div class="auth-actions">
-        <button id="btnSignIn" type="button" class="btn primary">🔓 Sign in</button>
+        <button id="btnSignIn" type="button" class="btn primary" data-en="🔓 Sign in" data-si="🔓 Sign in">🔓 Sign in</button>
       </div>
-      <div id="authStatus" class="readout">Login වෙලා නැහැ</div>
+      <div id="authStatus" class="readout" data-en="Not signed in" data-si="Login වෙලා නැහැ">Login වෙලා නැහැ</div>
     </div>
   </section>
 
@@ -43,97 +44,119 @@
     <!-- Tour සැකසුම් -->
     <section class="panel" id="tourPanel">
       <div class="panel-eyebrow">Step 1 · Toolbox</div>
-      <h2>🎉 Tour සැකසුම්</h2>
+      <h2 data-en="🎉 Tour settings" data-si="🎉 Tour සැකසුම්">🎉 Tour සැකසුම්</h2>
+      <div class="tool-tabs" role="tablist" aria-label="Toolbox">
+        <button id="tabBtnTour" type="button" class="tool-tab active" data-tab="tour">🎉 Tour</button>
+        <button id="tabBtnModels" type="button" class="tool-tab" data-tab="models">🦕 Models</button>
+        <button id="tabBtnLessons" type="button" class="tool-tab" data-tab="lessons">📚 Lessons</button>
+      </div>
+      <div id="toolTabTour" class="tool-tab-page">
       <div class="form-grid">
-        <label>Tour ID (link එකේ ?t= එක)
+        <label data-en="Tour ID (?t= in the link)" data-si="Tour ID (link එකේ ?t= එක)">Tour ID (link එකේ ?t= එක)
           <input id="fTourId" type="text" placeholder="yakkaduwa-demo">
         </label>
-        <label>නම (title)
-          <input id="fTourTitle" type="text" placeholder="ඔබේ වීදියේ ඩයිනොසර්">
+        <label data-en="Name (title)" data-si="නම (title)">නම (title)
+          <input id="fTourTitle" type="text" placeholder="ඔබේ වීදියේ ඩයිනොසර්" data-en-ph="Dinosaur on your street" data-si-ph="ඔබේ වීදියේ ඩයිනොසර්">
         </label>
-        <label>Emoji (optional)
+        <label data-en="Emoji (optional)" data-si="Emoji (optional)">Emoji (optional)
           <input id="fTourEmoji" type="text" placeholder="🦖">
         </label>
-        <label>Check radius — මීටර් (stop එක සම්පූර්ණ වෙන දුර)
+        <label data-en="Check radius — metres (stop completion distance)" data-si="Check radius — මීටර් (stop එක සම්පූර්ණ වෙන දුර)">Check radius — මීටර් (stop එක සම්පූර්ණ වෙන දුර)
           <input id="fCheckRadius" type="number" min="5" step="5" value="10">
         </label>
-        <label class="check-row"><input id="fMapOpen" type="checkbox"> යෙදුම විවෘත වෙනකොට සිතියම පෙන්වන්න</label>
-        <label>ආරම්භක තිරයේ විස්තරය (optional)
+        <label class="check-row" data-en="Show map when the app opens" data-si="යෙදුම විවෘත වෙනකොට සිතියම පෙන්වන්න"><input id="fMapOpen" type="checkbox"> යෙදුම විවෘත වෙනකොට සිතියම පෙන්වන්න</label>
+        <label data-en="Start screen subtitle (optional)" data-si="ආරම්භක තිරයේ විස්තරය (optional)">ආරම්භක තිරයේ විස්තරය (optional)
           <input id="fTourSubtitle" type="text" placeholder="">
         </label>
       </div>
 
-      <h3>📍 මූල ස්ථානය (base)</h3>
+      <h3 data-en="📍 Base location" data-si="📍 මූල ස්ථානය (base)">📍 මූල ස්ථානය (base)</h3>
       <div class="form-grid">
         <label>Latitude <input id="fBaseLat" type="number" step="any"></label>
         <label>Longitude <input id="fBaseLon" type="number" step="any"></label>
       </div>
-      <button id="btnBaseGps" type="button" class="btn small">📍 දැන් ඉන්න තැන ගන්න</button>
-      <p class="hint">Bearing/distance විදිහෙන් stops දානවා නම් මූලය ඕනේ. හැම stop එකටම lat/lon දෙනවා නම් මූලය දැනටමත් තියෙන එකම තියන්න පුළුවන්.</p>
+      <button id="btnBaseGps" type="button" class="btn small" data-en="📍 Use my current location" data-si="📍 දැන් ඉන්න තැන ගන්න">📍 දැන් ඉන්න තැන ගන්න</button>
+      <p class="hint" data-en="Needed when stops are placed by bearing/distance. If every stop has lat/lon, you can leave this as is." data-si="Bearing/distance විදිහෙන් stops දානවා නම් මූලය ඕනේ. හැම stop එකටම lat/lon දෙනවා නම් මූලය දැනටමත් තියෙන එකම තියන්න පුළුවන්.">Bearing/distance විදිහෙන් stops දානවා නම් මූලය ඕනේ. හැම stop එකටම lat/lon දෙනවා නම් මූලය දැනටමත් තියෙන එකම තියන්න පුළුවන්.</p>
 
-      <h3>🗺️ සිතියම</h3>
-      <label class="file-row">සිතියම් රූපය
+      <h3 data-en="🗺️ Map" data-si="🗺️ සිතියම">🗺️ සිතියම</h3>
+      <label class="file-row" data-en="Map image" data-si="සිතියම් රූපය">සිතියම් රූපය
         <input id="fMapFile" type="file" accept="image/*">
       </label>
-      <div id="mapFileName" class="file-name">රූපයක් තෝරා නැහැ — හිස් නම් auto සිතියමක් හැදෙනවා</div>
-      <label class="check-row"><input id="fMapAutoBounds" type="checkbox"> Bounds auto (stops වලින් හදන්න)</label>
+      <div id="mapFileName" class="file-name" data-en="No image chosen — an auto map is generated if empty" data-si="රූපයක් තෝරා නැහැ — හිස් නම් auto සිතියමක් හැදෙනවා">රූපයක් තෝරා නැහැ — හිස් නම් auto සිතියමක් හැදෙනවා</div>
+      <label class="check-row" data-en="Auto bounds (from stops)" data-si="Bounds auto (stops වලින් හදන්න)"><input id="fMapAutoBounds" type="checkbox"> Bounds auto (stops වලින් හදන්න)</label>
       <div id="mapBoundsFields" class="form-grid">
-        <label>minLat (දකුණු මායිම) <input id="fMinLat" type="number" step="any"></label>
-        <label>maxLat (උතුරු මායිම) <input id="fMaxLat" type="number" step="any"></label>
-        <label>minLng (බටහිර මායිම) <input id="fMinLng" type="number" step="any"></label>
-        <label>maxLng (නැගෙනහිර මායිම) <input id="fMaxLng" type="number" step="any"></label>
+        <label data-en="minLat (south edge)" data-si="minLat (දකුණු මායිම)">minLat (දකුණු මායිම) <input id="fMinLat" type="number" step="any"></label>
+        <label data-en="maxLat (north edge)" data-si="maxLat (උතුරු මායිම)">maxLat (උතුරු මායිම) <input id="fMaxLat" type="number" step="any"></label>
+        <label data-en="minLng (west edge)" data-si="minLng (බටහිර මායිම)">minLng (බටහිර මායිම) <input id="fMinLng" type="number" step="any"></label>
+        <label data-en="maxLng (east edge)" data-si="maxLng (නැගෙනහිර මායිම)">maxLng (නැගෙනහිර මායිම) <input id="fMaxLng" type="number" step="any"></label>
       </div>
-      <p class="hint">Google Map එකේ ප්‍රදේශයේ උතුරු-බටහිරයි දකුණු-නැගෙනහිරයි කොන් දෙකේ right-click coordinates දාන්න.</p>
+      <p class="hint" data-en="Right-click the area's NW and SE corners in Google Maps and paste the coordinates." data-si="Google Map එකේ ප්‍රදේශයේ උතුරු-බටහිරයි දකුණු-නැගෙනහිරයි කොන් දෙකේ right-click coordinates දාන්න.">Google Map එකේ ප්‍රදේශයේ උතුරු-බටහිරයි දකුණු-නැගෙනහිරයි කොන් දෙකේ right-click coordinates දාන්න.</p>
+      </div><!-- /toolTabTour -->
+      <div id="toolTabModels" class="tool-tab-page" hidden>
+        <p class="hint" data-en="Reuse a previously made model in a new tour — only the GPS pin changes; size, GLB, description and sound come along." data-si="කලින් හදපු model එකක් අලුත් tour එකට ගන්න — GPS තැන විතරක් අලුතින් දෙන්න වෙනවා, ඉතුරු හැමදේම (ප්‍රමාණය, GLB එක, විස්තරය, හඬ) එහෙමම එනවා.">කලින් හදපු model එකක් අලුත් tour එකට ගන්න — GPS තැන විතරක් අලුතින් දෙන්න වෙනවා, ඉතුරු හැමදේම (ප්‍රමාණය, GLB එක, විස්තරය, හඬ) එහෙමම එනවා.</p>
+        <h3 data-en="Models in this tour" data-si="මේ tour එකේ models">මේ tour එකේ models</h3>
+        <div id="libCurrentModels" class="lib-list"></div>
+        <h3 data-en="From published tours" data-si="Publish කරපු tours වලින්">Publish කරපු tours වලින්</h3>
+        <button id="btnRefreshLibrary" type="button" class="btn small ghost" data-en="🔄 Load models from published tours" data-si="🔄 Published tours වලින් models ගන්න">🔄 Published tours වලින් models ගන්න</button>
+        <div id="libPublishedModels" class="lib-list"></div>
+      </div>
+      <div id="toolTabLessons" class="tool-tab-page" hidden>
+        <p class="hint" data-en="Apply a content set (description + sound + photo + link) to the selected stop, or start a new stop with it." data-si="විස්තරය + හඬ + ඡායාරූපය + link එකතුව (content) තෝරපු stop එකට දාන්න, නැත්නම් අලුත් stop එකක් විදිහට හදන්න.">විස්තරය + හඬ + ඡායාරූපය + link එකතුව (content) තෝරපු stop එකට දාන්න, නැත්නම් අලුත් stop එකක් විදිහට හදන්න.</p>
+        <h3 data-en="Content in this tour" data-si="මේ tour එකේ content">මේ tour එකේ content</h3>
+        <div id="libCurrentLessons" class="lib-list"></div>
+        <h3 data-en="From published tours" data-si="Publish කරපු tours වලින්">Publish කරපු tours වලින්</h3>
+        <div id="libPublishedLessons" class="lib-list"></div>
+      </div>
     </section>
 
     <!-- Stops -->
     <section class="panel" id="stopsPanel">
       <div class="panel-eyebrow">Inspector · Stops</div>
-      <h2>📍 Stops <span id="stopCount" class="count-pill">0</span></h2>
+      <h2 data-en="📍 Stops " data-si="📍 Stops ">📍 Stops <span id="stopCount" class="count-pill">0</span></h2>
       <div id="stopTabs" class="stop-tabs" role="tablist" aria-label="Stops"></div>
       <div id="stopListEditor"></div>
-      <button id="btnAddStop" type="button" class="btn primary">➕ Stop එකක් එකතු කරන්න</button>
-      <p class="hint">ඉහළ tabs වලින් stop එක තෝරන්න — එකපාරට එක stop එකේ විස්තර විතරයි පේන්නේ. අනුපිළිවෙලින් 1, 2, 3… කියලා සිතියමේයි මාර්ගයේයි පේනවා. ▲▼ බොත්තම් වලින් පිළිවෙල වෙනස් කරන්න.</p>
+      <button id="btnAddStop" type="button" class="btn primary" data-en="➕ Add a stop" data-si="➕ Stop එකක් එකතු කරන්න">➕ Stop එකක් එකතු කරන්න</button>
+      <p class="hint" data-en="Pick a stop in the tabs above — one editor shows at a time. Numbers 1, 2, 3… appear on the map and route. Use ▲▼ to reorder." data-si="ඉහළ tabs වලින් stop එක තෝරන්න — එකපාරට එක stop එකේ විස්තර විතරයි පේන්නේ. අනුපිළිවෙලින් 1, 2, 3… කියලා සිතියමේයි මාර්ගයේයි පේනවා. ▲▼ බොත්තම් වලින් පිළිවෙල වෙනස් කරන්න.">ඉහළ tabs වලින් stop එක තෝරන්න — එකපාරට එක stop එකේ විස්තර විතරයි පේන්නේ. අනුපිළිවෙලින් 1, 2, 3… කියලා සිතියමේයි මාර්ගයේයි පේනවා. ▲▼ බොත්තම් වලින් පිළිවෙල වෙනස් කරන්න.</p>
     </section>
 
     <!-- Preview -->
     <section class="panel" id="previewPanel">
       <h2>🦕 Model preview</h2>
-      <div class="ws-tabs"><span class="ws-tab active">🎬 3D workspace</span><span class="ws-tab">🖱️ Drag = හරවන්න · Scroll = zoom</span></div>
+      <div class="ws-tabs"><span class="ws-tab active">🎬 3D workspace</span><span class="ws-tab" data-en="🖱️ Drag = rotate · Scroll = zoom" data-si="🖱️ Drag = හරවන්න · Scroll = zoom">🖱️ Drag = හරවන්න · Scroll = zoom</span></div>
       <div id="previewCanvasWrap"></div>
-      <div id="previewInfo" class="readout">Stop එකක GLB තෝරන්න — preview එක මෙතන පේනවා</div>
+      <div id="previewInfo" class="readout" data-en="Pick a GLB in a stop — the preview appears here" data-si="Stop එකක GLB තෝරන්න — preview එක මෙතන පේනවා">Stop එකක GLB තෝරන්න — preview එක මෙතන පේනවා</div>
       <div class="yaw-row">
-        <span>හිස දිශාව (glbYaw):</span>
+        <span data-en="Head direction (glbYaw):" data-si="හිස දිශාව (glbYaw):">හිස දිශාව (glbYaw):</span>
         <button type="button" class="btn small yaw-btn" data-deg="0">0°</button>
         <button type="button" class="btn small yaw-btn" data-deg="90">90°</button>
         <button type="button" class="btn small yaw-btn" data-deg="-90">-90°</button>
         <button type="button" class="btn small yaw-btn" data-deg="180">180°</button>
       </div>
-      <p class="hint">Drag කරලා model එක හරවන්න. ඇත්ත ප්‍රමාණය targetLength/maxHeight වලින් auto-fit වෙනවා — player එකෙත් ඒ විදිහමයි.</p>
+      <p class="hint" data-en="Drag to rotate the model. Real size auto-fits from targetLength/maxHeight — just like in the player." data-si="Drag කරලා model එක හරවන්න. ඇත්ත ප්‍රමාණය targetLength/maxHeight වලින් auto-fit වෙනවා — player එකෙත් ඒ විදිහමයි.">Drag කරලා model එක හරවන්න. ඇත්ත ප්‍රමාණය targetLength/maxHeight වලින් auto-fit වෙනවා — player එකෙත් ඒ විදිහමයි.</p>
     </section>
 
     <!-- Publish -->
     <section class="panel" id="publishPanel">
       <div class="panel-eyebrow">Step 3 · Share</div>
       <h2>🚀 Publish</h2>
-      <p class="hint">Publish ඔබුවාම GLB/ඡායාරූප/හඬ files Supabase එකට upload වෙලා, tour config එකත් එතන save වෙනවා. ඊට පස්සේ printable QR එකක් එනවා — scan කළාම player එක (user UI) විවෘත වෙනවා.</p>
-      <button id="btnPublish" type="button" class="btn publish">🚀 Publish කරන්න</button>
-      <div id="publishStatus" class="readout">Publish තවම කරලා නැහැ</div>
+      <p class="hint" data-en="Publishing uploads GLB/photo/sound files to Supabase Storage and saves the tour config there. You then get a printable QR — scanning it opens the player (user UI)." data-si="Publish ඔබුවාම GLB/ඡායාරූප/හඬ files Supabase එකට upload වෙලා, tour config එකත් එතන save වෙනවා. ඊට පස්සේ printable QR එකක් එනවා — scan කළාම player එක (user UI) විවෘත වෙනවා.">Publish ඔබුවාම GLB/ඡායාරූප/හඬ files Supabase එකට upload වෙලා, tour config එකත් එතන save වෙනවා. ඊට පස්සේ printable QR එකක් එනවා — scan කළාම player එක (user UI) විවෘත වෙනවා.</p>
+      <button id="btnPublish" type="button" class="btn publish" data-en="🚀 Publish" data-si="🚀 Publish කරන්න">🚀 Publish කරන්න</button>
+      <div id="publishStatus" class="readout" data-en="Not published yet" data-si="Publish තවම කරලා නැහැ">Publish තවම කරලා නැහැ</div>
 
       <div id="qrBox" hidden>
-        <h3>📱 Tour QR එක</h3>
+        <h3 data-en="📱 Tour QR" data-si="📱 Tour QR එක">📱 Tour QR එක</h3>
         <div id="qrSvg" class="qr-svg"></div>
         <div id="qrUrlText" class="qr-url"></div>
         <div class="qr-actions">
-          <button id="btnPrintQr" type="button" class="btn primary">🖨️ QR එක print කරන්න</button>
-          <button id="btnCopyQrLink" type="button" class="btn ghost">🔗 Link copy</button>
-          <a id="qrOpenPlayer" class="btn ghost" href="#" target="_blank" rel="noopener">▶️ Player එක අරින්න</a>
+          <button id="btnPrintQr" type="button" class="btn primary" data-en="🖨️ Print QR" data-si="🖨️ QR එක print කරන්න">🖨️ QR එක print කරන්න</button>
+          <button id="btnCopyQrLink" type="button" class="btn ghost" data-en="🔗 Copy link" data-si="🔗 Link copy">🔗 Link copy</button>
+          <a id="qrOpenPlayer" class="btn ghost" href="#" target="_blank" rel="noopener" data-en="▶️ Open player" data-si="▶️ Player එක අරින්න">▶️ Player එක අරින්න</a>
         </div>
       </div>
 
       <hr class="sep">
-      <button id="btnDownloadConfig" type="button" class="btn ghost">⬇️ config.js download (GitHub විදිහ)</button>
-      <p class="hint">GitHub විදිහත් වැඩ කරනවා: download කළ `config.js` එක repo එකට දාලා, GLB files `Models/` වලට, media `Media/` වලට upload කරන්න. Files තෝරාගෙන නැත්නම් ඒවා Studio එකේ තියෙන පැරණි paths එහෙමම තියෙනවා.</p>
+      <button id="btnDownloadConfig" type="button" class="btn ghost" data-en="⬇️ Download config.js (GitHub method)" data-si="⬇️ config.js download (GitHub විදිහ)">⬇️ config.js download (GitHub විදිහ)</button>
+      <p class="hint" data-en="The GitHub method also works: put the downloaded `config.js` in the repo, GLBs in `Models/`, media in `Media/`. If no files are selected they keep their current Studio paths." data-si="GitHub විදිහත් වැඩ කරනවා: download කළ `config.js` එක repo එකට දාලා, GLB files `Models/` වලට, media `Media/` වලට upload කරන්න. Files තෝරාගෙන නැත්නම් ඒවා Studio එකේ තියෙන පැරණි paths එහෙමම තියෙනවා.">GitHub විදිහත් වැඩ කරනවා: download කළ `config.js` එක repo එකට දාලා, GLB files `Models/` වලට, media `Media/` වලට upload කරන්න. Files තෝරාගෙන නැත්නම් ඒවා Studio එකේ තියෙන පැරණි paths එහෙමම තියෙනවා.</p>
     </section>
   </main>
 
@@ -153,6 +176,6 @@
   <script src="js/vendor/qrcode.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
-  <script src="js/studio.js?v=20261230-8"></script>
+  <script src="js/studio.js?v=20261230-11"></script>
 </body>
 </html>
