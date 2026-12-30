@@ -285,7 +285,7 @@ html, body {
 .media-btn.disabled { opacity: .38; pointer-events: none; }
 
 #toast {
-  position: absolute; z-index: 9; left: 50%; top: calc(150px + var(--safe-top));
+  position: absolute; z-index: 30; left: 50%; top: calc(150px + var(--safe-top));
   transform: translate(-50%, -8px); opacity: 0; pointer-events: none;
   background: rgba(10,40,20,.92); border: 1px solid rgba(255,255,255,.25);
   color: var(--text); font-size: 14px; font-weight: 700;
@@ -310,3 +310,23 @@ html, body {
   #focusDesc { max-height: 62px; }
   #focusCard { padding: 8px 12px; }
 }
+
+/* ---------- guided navigation: full-screen map ---------- */
+#mapPanel.nav-full {
+  left: 0; right: 0; top: 0; bottom: 0; width: auto; max-height: none;
+  border-radius: 0; border: none; z-index: 15;
+  padding-top: calc(10px + var(--safe-top));
+}
+#mapPanel.nav-full #mapBody { flex: 1 1 auto; aspect-ratio: auto; min-height: 180px; }
+#mapPanel.nav-full #stopList { flex: none; max-height: 34%; }
+#btnOpenAr { display: none; }
+#mapPanel.nav-full #btnOpenAr {
+  display: block; flex: none; margin-top: 10px; width: 100%;
+  padding: 14px 16px; border-radius: 14px; border: none; cursor: pointer;
+  background: var(--accent); color: #231a02; font-size: 16px; font-weight: 800;
+  box-shadow: 0 6px 20px rgba(255, 200, 87, .35);
+}
+#btnOpenAr:active { transform: scale(.98); }
+.next-row { pointer-events: auto; margin-top: 8px; }
+#btnNextStop { width: 100%; justify-content: center; background: var(--accent); color: #231a02; border-color: transparent; }
+#btnNextStop[hidden] { display: none; }
