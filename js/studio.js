@@ -518,7 +518,7 @@
         '<label class="wide">' + t('Description', 'විස්තරය') + '<textarea class="f-desc" data-field="desc">' + esc(m.desc) + '</textarea></label>' +
         '<label>Link<input type="url" class="f-link" data-field="link" value="' + esc(m.link) + '" placeholder="https://…"></label>' +
         '<label>' + t('Link label', 'Link නම') + '<input type="text" class="f-linklabel" data-field="linkLabel" value="' + esc(m.linkLabel) + '"></label>' +
-        '<div class="wide"><button type="button" class="btn small gps-btn" data-act="gps">' + t('📍 Use my location for this stop', '📍 දැන් ඉන්න තැන මේ stop එකට ගන්න') + '</button></div>' +
+        '<div class="wide"><button type="button" class="btn small gps-btn" data-act="gps">' + t('📍 Use my location for this stop', '📍 දැන් ඉන්න තැන මේ stop එකට ගන්න') + '</button> <button type="button" class="btn small ghost map-pick-btn" data-act="map">' + t('🗺️ Pick on map', '🗺️ Map එකෙන් තෝරන්න') + '</button></div>' +
       '</div>';
   }
   function renderStopTabs() {
@@ -632,6 +632,7 @@
           if (lo) lo.value = String(lon);
           saveDraft(); toast('📍 Stop ' + (i + 1) + ' තැන ගත්තා');
         });
+        else if (act === 'map') openMapPickerForStop(i);
       });
     });
   }
@@ -1438,6 +1439,123 @@
     toast('🎞 ' + t('Keyframe added at ', 'Keyframe එක දැම්මා: ') + tt.toFixed(1) + 's');
   }
 
+  // ---------- map location picker (Leaflet vendored; OSM street + Esri satellite) ----------
+  var MAP_PICK = { map: null, marker: null, street: null, sat: null, target: null, layer: 'street' };
+  function mapPickIcon() {
+    return L.icon({
+      iconUrl: 'css/vendor/leaflet/images/marker-icon.png',
+      iconRetinaUrl: 'css/vendor/leaflet/images/marker-icon-2x.png',
+      shadowUrl: 'css/vendor/leaflet/images/marker-shadow.png',
+      iconSize: [25, 41], iconAnchor: [12, 41], shadowSize: [41, 41]
+    });
+  }
+  function ensureMapInit() {
+    if (MAP_PICK.map) return true;
+    if (typeof L === 'undefined' || !L.map) return false;
+    var el = $('mapPick');
+    if (!el) return false;
+    MAP_PICK.map = L.map(el, { zoomControl: true });
+    MAP_PICK.street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    });
+    MAP_PICK.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, attribution: 'Tiles \u00a9 Esri \u2014 Source: Esri, Maxar, Earthstar Geographics'
+    });
+    MAP_PICK.street.addTo(MAP_PICK.map);
+    MAP_PICK.marker = L.marker([7.8731, 80.7718], { icon: mapPickIcon(), draggable: true }).addTo(MAP_PICK.map);
+    MAP_PICK.map.on('click', function (e) {
+      if (e && e.latlng) setPickedCoords(e.latlng.lat, e.latlng.lng);
+    });
+    MAP_PICK.marker.on('dragend', function () {
+      var ll = MAP_PICK.marker && MAP_PICK.marker.getLatLng && MAP_PICK.marker.getLatLng();
+      if (ll) setPickedCoords(ll.lat, ll.lng);
+    });
+    return true;
+  }
+  function setMapLayer(which) {
+    if (!MAP_PICK.map || !MAP_PICK.street || !MAP_PICK.sat) return;
+    MAP_PICK.layer = which;
+    if (which === 'sat') {
+      MAP_PICK.map.removeLayer(MAP_PICK.street);
+      MAP_PICK.sat.addTo(MAP_PICK.map);
+    } else {
+      MAP_PICK.map.removeLayer(MAP_PICK.sat);
+      MAP_PICK.street.addTo(MAP_PICK.map);
+    }
+    var bs = $('btnMapStreet'), bt = $('btnMapSat');
+    if (bs) bs.classList.toggle('ghost', which !== 'street');
+    if (bt) bt.classList.toggle('ghost', which !== 'sat');
+  }
+  function mapTargetCoords(target) {
+    if (!target) return null;
+    if (target.kind === 'stop' && state.models[target.index]) {
+      var m = state.models[target.index];
+      return (isFinite(m.lat) && isFinite(m.lon)) ? { lat: +m.lat, lon: +m.lon } : null;
+    }
+    if (target.kind === 'base' && state.location) {
+      return (isFinite(state.location.lat) && isFinite(state.location.lon)) ? { lat: +state.location.lat, lon: +state.location.lon } : null;
+    }
+    return null;
+  }
+  function setPickedCoords(lat, lon) {
+    lat = +lat; lon = +lon;
+    if (!isFinite(lat) || !isFinite(lon)) return;
+    if (MAP_PICK.marker && MAP_PICK.marker.setLatLng) {
+      try { MAP_PICK.marker.setLatLng([lat, lon]); } catch (e) {}
+    }
+    var rc = $('mapPickCoords');
+    if (rc) rc.textContent = fmt(lat, 6) + ', ' + fmt(lon, 6);
+    var tg = MAP_PICK.target;
+    if (!tg) return;
+    if (tg.kind === 'stop' && state.models[tg.index]) {
+      var m = state.models[tg.index];
+      m.lat = lat; m.lon = lon;
+      var wrap = $('stopListEditor');
+      var card = wrap && wrap.children[tg.index];
+      var la = card && card.querySelector && card.querySelector('.f-lat');
+      var lo = card && card.querySelector && card.querySelector('.f-lon');
+      if (la) la.value = String(lat);
+      if (lo) lo.value = String(lon);
+      saveDraft();
+    } else if (tg.kind === 'base') {
+      if (!state.location) state.location = { lat: lat, lon: lon };
+      state.location.lat = lat; state.location.lon = lon;
+      var bl = $('fBaseLat'), bo = $('fBaseLon');
+      if (bl) bl.value = String(lat);
+      if (bo) bo.value = String(lon);
+      saveDraft();
+    }
+  }
+  function openMapPicker(target) {
+    MAP_PICK.target = target || null;
+    var modal = $('mapModal');
+    if (!modal) return;
+    modal.hidden = false;
+    var cur = mapTargetCoords(MAP_PICK.target);
+    var fb = $('mapFallback');
+    if (!ensureMapInit()) {
+      if (fb) fb.hidden = false;
+      var fla = $('mapFbLat'), flo = $('mapFbLon');
+      if (fla) fla.value = cur ? String(cur.lat) : '';
+      if (flo) flo.value = cur ? String(cur.lon) : '';
+      var rc0 = $('mapPickCoords');
+      if (rc0) rc0.textContent = cur ? (fmt(cur.lat, 6) + ', ' + fmt(cur.lon, 6)) : '';
+      return;
+    }
+    if (fb) fb.hidden = true;
+    setTimeout(function () {
+      try { MAP_PICK.map.invalidateSize(); } catch (e) {}
+      if (cur) {
+        try { MAP_PICK.map.setView([cur.lat, cur.lon], 16); } catch (e) {}
+        setPickedCoords(cur.lat, cur.lon);
+      } else {
+        try { MAP_PICK.map.setView([7.8731, 80.7718], 8); } catch (e) {}
+      }
+    }, 60);
+  }
+  function openMapPickerForStop(i) { openMapPicker({ kind: 'stop', index: i }); }
+  function openMapPickerForBase() { openMapPicker({ kind: 'base' }); }
+
   // ---------- Publish ----------
   function showQr(tourId, cfg) {
     var url = playerUrl(tourId);
@@ -1731,6 +1849,39 @@
         toast('📍 Base තැන ගත්තා: ' + fmt(lat, 6) + ', ' + fmt(lon, 6));
       });
     });
+    var btnBaseMap = $('btnBaseMap');
+    if (btnBaseMap) btnBaseMap.addEventListener('click', function () { openMapPickerForBase(); });
+    var btnMapClose2 = $('btnMapClose');
+    if (btnMapClose2) btnMapClose2.addEventListener('click', function () {
+      var mm = $('mapModal'); if (mm) mm.hidden = true;
+    });
+    var mapModalEl = $('mapModal');
+    if (mapModalEl) mapModalEl.addEventListener('click', function (e) {
+      if (e.target === mapModalEl) mapModalEl.hidden = true;
+    });
+    var btnMapStreet = $('btnMapStreet');
+    if (btnMapStreet) btnMapStreet.addEventListener('click', function () { setMapLayer('street'); });
+    var btnMapSat = $('btnMapSat');
+    if (btnMapSat) btnMapSat.addEventListener('click', function () { setMapLayer('sat'); });
+    var btnMapMyLoc = $('btnMapMyLoc');
+    if (btnMapMyLoc) btnMapMyLoc.addEventListener('click', function () {
+      captureGps(function (lat, lon) {
+        setPickedCoords(lat, lon);
+        if (MAP_PICK.map && MAP_PICK.map.setView) { try { MAP_PICK.map.setView([lat, lon], 17); } catch (e) {} }
+      });
+    });
+    var btnMapFbUse = $('btnMapFbUse');
+    if (btnMapFbUse) btnMapFbUse.addEventListener('click', function () {
+      var laEl = $('mapFbLat'), loEl = $('mapFbLon');
+      var la2 = laEl ? parseFloat(laEl.value) : NaN;
+      var lo2 = loEl ? parseFloat(loEl.value) : NaN;
+      if (!isFinite(la2) || !isFinite(lo2)) {
+        toast(t('Enter both coordinates.', 'Coordinates දෙකම දාන්න.'));
+        return;
+      }
+      setPickedCoords(la2, lo2);
+      toast('📍 ' + fmt(la2, 6) + ', ' + fmt(lo2, 6));
+    });
     $('btnAddStop').addEventListener('click', addStop);
     document.querySelectorAll('.yaw-btn').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1851,6 +2002,11 @@
       applyLang: applyLang,
       getLang: function () { return LANG; },
       t: t
+    },
+    mapPicker: {
+      openForStop: openMapPickerForStop,
+      openForBase: openMapPickerForBase,
+      setPickedCoords: setPickedCoords
     },
     library: {
       cloneStopAsNew: cloneStopAsNew,
