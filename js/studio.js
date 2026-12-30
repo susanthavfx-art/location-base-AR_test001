@@ -1089,6 +1089,34 @@
     });
   }
 
+  function clearPreview() {
+    pv.mixer = null;
+    if (pv.turn) {
+      while (pv.turn.children.length) {
+        var child = pv.turn.children[0];
+        pv.turn.remove(child);
+        try {
+          child.traverse(function (o) {
+            if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+            var mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+            mats.forEach(function (mm) {
+              if (!mm) return;
+              ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'].forEach(function (k) {
+                if (mm[k] && mm[k].dispose) mm[k].dispose();
+              });
+              if (mm.dispose) mm.dispose();
+            });
+          });
+        } catch (e) {}
+      }
+      pv.turn.rotation.set(0, 0, 0);
+    }
+    libPreviewKey = null;
+    var grid = $('libModelGrid');
+    if (grid) for (var k = 0; k < grid.children.length; k++) grid.children[k].classList.remove('active');
+    setPreviewInfo(t('Preview cleared — model removed from here only (not from the group or the tour). Click a model card or select a stop to preview again.', 'Preview එක හිස් කළා — model එක අයින් කළේ මෙතනින් විතරයි (group එකෙන්වත් tour එකෙන්වත් නෙවෙයි). model card එකක් click කරන්න නැත්නම් stop එකක් තෝරන්න, preview එක නැවත එනවා.'));
+  }
+
   // ---------- Publish ----------
   function showQr(tourId, cfg) {
     var url = playerUrl(tourId);
@@ -1391,6 +1419,8 @@
         loadPreviewForStop(selectedStop);
       });
     });
+    var btnClearPreview = $('btnClearPreview');
+    if (btnClearPreview) btnClearPreview.addEventListener('click', clearPreview);
     $('btnPublish').addEventListener('click', publishTour);
     $('btnDownloadConfig').addEventListener('click', downloadConfig);
     $('btnPrintQr').addEventListener('click', function () { window.print(); });
@@ -1454,6 +1484,7 @@
       fetchPublishedTours: fetchPublishedTours,
       renderLibraryLists: renderLibraryLists,
       previewLibrarySpec: previewLibrarySpec,
+      clearPreview: clearPreview,
       getPublishedTours: function () { return publishedTours; }
     },
     auth: {
