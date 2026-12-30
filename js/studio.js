@@ -18,6 +18,43 @@
   var EARTH_R = 6371000;
   var LS_DRAFT = 'tourStudio.draft.v1';
   var SUPA = window.SUPABASE_CONFIG || {};
+  // ---------- organizer session (Supabase Auth) ----------
+  var LS_SESSION = 'tourStudio.session.v1';
+  var session = null;
+  function parseJwtExp(token) {
+    try {
+      var parts = String(token).split('.');
+      if (parts.length < 2) return null;
+      var b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      var payload = JSON.parse(atob(b64));
+      return payload && payload.exp ? payload.exp : null;
+    } catch (e) { return null; }
+  }
+  function loadSession() {
+    try {
+      var raw = localStorage.getItem(LS_SESSION);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return (parsed && parsed.access_token) ? parsed : null;
+    } catch (e) { return null; }
+  }
+  function storeSession(next) {
+    session = next;
+    try {
+      if (next) localStorage.setItem(LS_SESSION, JSON.stringify(next));
+      else localStorage.removeItem(LS_SESSION);
+    } catch (e) {}
+  }
+  function getSession() { return session; }
+  function authHeaders(extra) {
+    var h = {
+      apikey: SUPA.anonKey,
+      Authorization: 'Bearer ' + (session && session.access_token ? session.access_token : SUPA.anonKey)
+    };
+    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    return h;
+  }
 
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function fmt(n, dp) { return Number(n).toFixed(dp == null ? 1 : dp); }
@@ -203,11 +240,7 @@
     return SUPA.url + '/storage/v1/object/public/tour-assets/' +
       path.split('/').map(encodeURIComponent).join('/');
   }
-  function supaHeaders(extra) {
-    var h = { apikey: SUPA.anonKey, Authorization: 'Bearer ' + SUPA.anonKey };
-    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
-    return h;
-  }
+  function supaHeaders(extra) { return authHeaders(extra); }
   function uploadFile(path, file) {
     var url = SUPA.url + '/storage/v1/object/tour-assets/' +
       path.split('/').map(encodeURIComponent).join('/');
@@ -232,6 +265,68 @@
       });
     });
   }
+
+  // ---------- Supabase Auth (organizer login) ----------
+  function authPost(path, body) {
+    return fetch(SUPA.url + '/auth/v1/' + path, {
+      method: 'POST',
+      headers: { apikey: SUPA.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null;
+        try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) {
+          var msg = (j && (j.msg || j.message || j.error_description)) || ('HTTP ' + r.status);
+          throw new Error(msg);
+        }
+        return j;
+      });
+    });
+  }
+  function sessionFromResponse(j) {
+    if (j && j.access_token) {
+      return {
+        access_token: j.access_token,
+        refresh_token: j.refresh_token || null,
+        expires_at: j.expires_in ? Math.floor(Date.now() / 1000) + j.expires_in : parseJwtExp(j.access_token),
+        email: (j.user && j.user.email) || null
+      };
+    }
+    return null;
+  }
+  function signIn(email, password) {
+    return authPost('token?grant_type=password', { email: email, password: password }).then(function (j) {
+      var next = sessionFromResponse(j);
+      if (!next) throw new Error('Login වුණේ නැහැ');
+      storeSession(next);
+      return next;
+    });
+  }
+  function signUp(email, password) {
+    return authPost('signup', { email: email, password: password }).then(function (j) {
+      var next = sessionFromResponse(j);
+      if (next) { storeSession(next); return next; }
+      var err = new Error('Account එක හැදුණා — email එකට ගිය confirm link එකෙන් තහවුරු කරලා sign in වෙන්න');
+      err.needsConfirm = true;
+      throw err;
+    });
+  }
+  function refreshSession() {
+    if (!session || !session.refresh_token) return Promise.resolve(session);
+    return authPost('token?grant_type=refresh_token', { refresh_token: session.refresh_token }).then(function (j) {
+      var next = sessionFromResponse(j);
+      if (next) { next.email = next.email || session.email; storeSession(next); }
+      return next || session;
+    }).catch(function () { return session; });
+  }
+  function ensureFreshSession() {
+    if (!session) return Promise.resolve(null);
+    var exp = session.expires_at || parseJwtExp(session.access_token);
+    if (exp && exp - Math.floor(Date.now() / 1000) < 120) return refreshSession();
+    return Promise.resolve(session);
+  }
+  function signOut() { storeSession(null); }
 
   // ---------- UI helpers ----------
   function toast(msg) {
@@ -651,6 +746,11 @@
     return url;
   }
   function publishTour() {
+    if (!session) {
+      setStatus('❌ මුලින්ම login වෙන්න — tour publish කරන්න පුළුවන් organizer ට විතරයි', 'err');
+      var ag = $('authGate'); if (ag) ag.hidden = false;
+      return;
+    }
     readTourForm();
     if (!SUPA.url || !SUPA.anonKey) {
       setStatus('❌ Supabase config නැහැ — js/supabase-config.js බලන්න', 'err');
@@ -671,7 +771,7 @@
     var btn = $('btnPublish');
     btn.disabled = true;
     var entries = Object.keys(files);
-    var chain = Promise.resolve();
+    var chain = ensureFreshSession().then(function () { return null; });
     entries.forEach(function (key) {
       chain = chain.then(function () {
         var f = files[key];
@@ -738,7 +838,54 @@
   }
 
   // ---------- boot ----------
+  var bootedMain = false;
+  function applyAuthVisibility() {
+    var loggedIn = !!session;
+    var gate = $('authGate'), main = $('studioMain');
+    if (gate) gate.hidden = loggedIn;
+    if (main) main.hidden = !loggedIn;
+    var info = $('authUserInfo'), outBtn = $('btnLogout');
+    if (info) { info.hidden = !loggedIn; info.textContent = loggedIn ? ('👤 ' + (session.email || 'organizer')) : ''; }
+    if (outBtn) outBtn.hidden = !loggedIn;
+  }
+  function setAuthStatus(msg, cls) {
+    var el = $('authStatus');
+    if (el) { el.textContent = msg; el.className = 'readout' + (cls ? ' ' + cls : ''); }
+  }
   function bootStudio() {
+    session = loadSession();
+    applyAuthVisibility();
+    var btnIn = $('btnSignIn'), btnUp = $('btnSignUp'), btnOut = $('btnLogout');
+    if (btnIn) btnIn.addEventListener('click', function () {
+      var em = $('authEmail').value.trim(), pw = $('authPassword').value;
+      if (!em || !pw) { setAuthStatus('❌ Email එකයි password එකයි දාන්න', 'err'); return; }
+      setAuthStatus('⏳ Sign in වෙනවා…');
+      signIn(em, pw).then(function (sess) {
+        applyAuthVisibility();
+        bootStudioMain();
+        toast('👋 ආයුබෝවන්, ' + (sess.email || 'organizer'));
+      }).catch(function (e) { setAuthStatus('❌ ' + e.message, 'err'); });
+    });
+    if (btnUp) btnUp.addEventListener('click', function () {
+      var em2 = $('authEmail').value.trim(), pw2 = $('authPassword').value;
+      if (!em2 || pw2.length < 6) { setAuthStatus('❌ Email එකයි අඩුම අකුරු 6ක password එකකුයි දාන්න', 'err'); return; }
+      setAuthStatus('⏳ Account එක හදනවා…');
+      signUp(em2, pw2).then(function () {
+        applyAuthVisibility();
+        bootStudioMain();
+        toast('🎉 Account එක හැදුණා — tour හදන්න පටන් ගන්න');
+      }).catch(function (e) { setAuthStatus((e.needsConfirm ? '📧 ' : '❌ ') + e.message, e.needsConfirm ? '' : 'err'); });
+    });
+    if (btnOut) btnOut.addEventListener('click', function () {
+      signOut();
+      applyAuthVisibility();
+      setAuthStatus('Logout වුණා — නැවත sign in වෙන්න');
+    });
+    if (session) bootStudioMain();
+  }
+  function bootStudioMain() {
+    if (bootedMain) return;
+    bootedMain = true;
     var draft = loadDraft();
     state = draft ? normalizeImported(draft) : (window.DINO_CONFIG ? normalizeImported(window.DINO_CONFIG) : defaultConfig());
     if (!state.models.length) state.models.push(blankStop(1));
@@ -826,7 +973,17 @@
     sanitizeFileName: sanitizeFileName,
     normalizeImported: normalizeImported,
     storagePath: storagePath,
-    getState: function () { return state; }
+    getState: function () { return state; },
+    publishTour: publishTour,
+    auth: {
+      signIn: signIn, signUp: signUp, signOut: signOut,
+      getSession: getSession,
+      setSessionForTest: function (sess) { storeSession(sess); },
+      parseJwtExp: parseJwtExp,
+      uploadFile: uploadFile,
+      upsertTourRow: upsertTourRow,
+      ensureFreshSession: ensureFreshSession
+    }
   };
 
   if (typeof document !== 'undefined' && document.getElementById &&
