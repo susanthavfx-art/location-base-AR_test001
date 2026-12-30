@@ -716,7 +716,7 @@
     var d = document.createElement('div'); d.className = 'lib-empty'; d.textContent = text; return d;
   }
   var LS_LIBRARY = 'tourStudio.library.v1';
-  var libStore = { groups: [], assign: {} };
+  var libStore = { groups: [], assign: {}, hiddenGroups: [] };
   var libFilterGroup = 'All';
   var libPreviewKey = null;
   function loadLibStore() {
@@ -727,6 +727,7 @@
       if (parsed && typeof parsed === 'object') {
         libStore.groups = Array.isArray(parsed.groups) ? parsed.groups : [];
         libStore.assign = parsed.assign || {};
+        libStore.hiddenGroups = Array.isArray(parsed.hiddenGroups) ? parsed.hiddenGroups : [];
       }
     } catch (e) {}
   }
@@ -774,19 +775,26 @@
     return entries;
   }
   function entryGroup(entry) {
-    return libStore.assign[entry.key] || inferGroup(entry.spec);
+    if (libStore.assign[entry.key]) return libStore.assign[entry.key];
+    var g = inferGroup(entry.spec);
+    if (g !== 'General' && libStore.hiddenGroups.indexOf(g) >= 0) return 'General';
+    return g;
   }
   function allGroups(entries) {
     var out = [];
     function add(g) { if (g && out.indexOf(g) < 0) out.push(g); }
-    libStore.groups.forEach(add);
+    libStore.groups.forEach(function (g) { if (libStore.hiddenGroups.indexOf(g) < 0) add(g); });
     entries.forEach(function (e) { add(entryGroup(e)); });
     return out;
   }
   function ensureGroup(name) {
     var g = String(name || '').trim();
     if (!g) return null;
-    if (libStore.groups.indexOf(g) < 0) { libStore.groups.push(g); saveLibStore(); }
+    var changed = false;
+    if (libStore.groups.indexOf(g) < 0) { libStore.groups.push(g); changed = true; }
+    var hi = libStore.hiddenGroups.indexOf(g);
+    if (hi >= 0) { libStore.hiddenGroups.splice(hi, 1); changed = true; }
+    if (changed) saveLibStore();
     return g;
   }
   function libCardEl(entry) {
@@ -867,7 +875,7 @@
       if (g2) { libFilterGroup = g2; renderLibraryLists(); }
     });
     chips.appendChild(newG);
-    if (delBtn) delBtn.hidden = libStore.groups.indexOf(libFilterGroup) < 0;
+    if (delBtn) { delBtn.hidden = false; delBtn.disabled = !libFilterGroup || libFilterGroup === 'All'; }
     grid.innerHTML = '';
     var shown = entries.filter(function (e2) {
       return libFilterGroup === 'All' || entryGroup(e2) === libFilterGroup;
@@ -1369,9 +1377,16 @@
     var btnDelGroup = $('btnLibDeleteGroup');
     if (btnDelGroup) btnDelGroup.addEventListener('click', function () {
       var g4 = libFilterGroup;
-      if (!g4 || g4 === 'All') return;
+      if (!g4 || g4 === 'All') {
+        toast(t('Select a group chip first, then delete it.', 'කලින් group chip එකක් තෝරන්න, ඊට පස්සේ එක මකන්න.'));
+        return;
+      }
+      var okDel = (window.confirm || function () { return true; }).call(window,
+        t('Delete group "', 'Group එක මකන්නද: "') + g4 + '"' + t('?\nIts models will move to their default group.', '?\nඒකේ models default group එකට යනවා.'));
+      if (!okDel) return;
       libStore.groups = libStore.groups.filter(function (x) { return x !== g4; });
       Object.keys(libStore.assign).forEach(function (k) { if (libStore.assign[k] === g4) delete libStore.assign[k]; });
+      if (g4 !== 'General' && libStore.hiddenGroups.indexOf(g4) < 0) libStore.hiddenGroups.push(g4);
       saveLibStore();
       libFilterGroup = 'All';
       renderLibraryLists();
