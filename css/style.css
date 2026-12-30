@@ -293,3 +293,8 @@ html, body {
 @media (min-width: 760px) {
   #mapPanel { width: 264px; }
 }
+
+/* start card එකේ Studio link එක */
+.start-studio { margin-top: 4px; font-size: 13px; }
+.start-studio a { color: var(--accent); font-weight: 700; text-decoration: none; }
+.start-studio a:active { opacity: .7; }
