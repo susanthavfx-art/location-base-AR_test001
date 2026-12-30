@@ -33,6 +33,10 @@
   var visitedIds = new Set();
   var mapBoundsCache = null;    // සිතියම් මායිම් (buildMinimap වලින් හදනවා)
   var mapOpen = true;
+  var navMode = false;        // full-screen nav map එක පෙන්වනවද
+  var navHold = false;        // user අතින් nav එකෙන් පිටත් වුණා නම් auto-enter නවතනවා
+  var lastNavTarget = -1;
+  var navTarget = -1;         // nav mode එකේ යන stop එක (explicit)
   var stopRowEls = [];          // minimap ලිස්ට් එකේ පේළි references
   var markerEls = [];           // minimap marker references
   var mediaPlayer = (typeof Audio !== 'undefined') ? new Audio() : null;
@@ -758,6 +762,7 @@
   function selectDino(i) {
     if (i < 0 || i >= dinos.length) return;
     selected = i;
+    if (navMode) navTarget = i; // nav map එකේ list එකෙන් තෝරුවොත් ඒ stop එකටම යනවා
     stopMedia();
     updateFocusCard();
     refreshMapMarkers();
@@ -792,6 +797,11 @@
     hintEl.textContent = 'ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න';
     populateFocusExtras(d);
     refreshAnimBar();
+    var btnNext = $('btnNextStop');
+    if (btnNext) {
+      var nxNow = nextStopIndex();
+      btnNext.hidden = !(dinos.length > 1 && visitedIds.has(d.id) && nxNow >= 0);
+    }
   }
 
   function escapeHtml(s) {
@@ -847,6 +857,7 @@
   var lastChipText = '';
   function updateTourUI() {
     checkVisited();
+    updateNavMode();
     var chip = $('tourChip'), chipText = $('tourChipText'), arrow = $('tourArrow');
     if (chip) {
       if (!dinos.length) {
@@ -1029,12 +1040,91 @@
     });
   }
 
+  // ---------- guided navigation: දුර නම් full-screen map එක, ලඟ නම් AR ----------
+  function arEnterRadius(d) {
+    var r = (d && d.checkRadiusM) || CHECK_RADIUS || 25;
+    return clamp(r, 12, 35);
+  }
+  function navTargetIndex() {
+    if (navMode && navTarget >= 0 && navTarget < dinos.length) return navTarget;
+    var nx = nextStopIndex();
+    if (nx >= 0) return nx;
+    return (selected >= 0 && selected < dinos.length) ? selected : -1;
+  }
+  function applyNavMode() {
+    var panel = $('mapPanel'), btn = $('btnMap'), title = $('mapTitle');
+    if (panel) {
+      panel.classList.toggle('nav-full', navMode);
+      panel.hidden = navMode ? false : !mapOpen;
+    }
+    if (btn) btn.classList.toggle('active', navMode || mapOpen);
+    if (title) {
+      if (navMode) {
+        var ti = navTargetIndex();
+        title.textContent = ti >= 0
+          ? ('🧭 ඊළඟ stop එක: ' + (ti + 1) + '. ' + displayName(dinos[ti]))
+          : '🧭 නැවතුම් සිතියම';
+      } else {
+        title.textContent = '🗺️ නැවතුම් සිතියම';
+      }
+    }
+  }
+  function enterNavMode() {
+    if (dinos.length < 2) return;
+    navHold = false;
+    if (navTarget < 0 || navTarget >= dinos.length) navTarget = navTargetIndex();
+    navMode = true;
+    applyNavMode();
+    buildMinimap();
+  }
+  function exitNavMode(manual) {
+    if (!navMode) return;
+    navMode = false;
+    navTarget = -1;
+    if (manual) navHold = true;
+    applyNavMode();
+  }
+  function goNextStop() {
+    if (!dinos.length) return;
+    var nx = nextStopIndex();
+    var target = (nx >= 0 && nx !== selected) ? nx : (selected + 1) % dinos.length;
+    selectDino(target);
+    navTarget = target;
+    navHold = false;
+    var d = dinos[target];
+    if (d && isFinite(d.distance) && d.distance > arEnterRadius(d)) enterNavMode();
+    else exitNavMode(false);
+  }
+  function updateNavMode() {
+    if (dinos.length < 2) { if (navMode) exitNavMode(false); return; }
+    var ti = navTargetIndex();
+    if (ti < 0) { if (navMode) exitNavMode(false); return; }
+    if (ti !== lastNavTarget) {
+      lastNavTarget = ti;
+      navHold = false;
+      if (navMode) applyNavMode();
+    }
+    var d = dinos[ti];
+    if (!d || !isFinite(d.distance)) return;
+    var enter = arEnterRadius(d);
+    if (!navMode) {
+      if (!navHold && d.distance > enter) enterNavMode();
+    } else if (d.distance <= enter) {
+      exitNavMode(false);
+      showToast('📷 ' + displayName(d) + ' ලඟට ආවා — AR view එකෙන් බලන්න!');
+    }
+    var btn = $('btnOpenAr');
+    if (btn && navMode) {
+      btn.textContent = d.distance <= enter
+        ? '📷 AR Camera එක අරින්න'
+        : ('📷 තව ' + fmt(Math.max(0, d.distance - enter), 0) + ' m ඇවිදින්න…');
+    }
+  }
   function applyMapVisibility() {
-    var panel = $('mapPanel'), btn = $('btnMap');
-    if (panel) panel.hidden = !mapOpen;
-    if (btn) btn.classList.toggle('active', mapOpen);
+    applyNavMode();
   }
   function toggleMap(force) {
+    if (navMode && force !== true) { exitNavMode(true); return; }
     mapOpen = (force == null) ? !mapOpen : !!force;
     applyMapVisibility();
     if (mapOpen) buildMinimap();
@@ -1057,6 +1147,7 @@
   // ---------- focus card අතිරේක: ඡායාරූපය / විස්තරය / හඬ / link ----------
   function hideFocusExtras() {
     var img = $('focusImg'), desc = $('focusDesc'), media = $('focusMedia'), vis = $('focusVisited');
+    var bn = $('btnNextStop'); if (bn) bn.hidden = true;
     if (img) img.hidden = true;
     if (desc) desc.hidden = true;
     if (media) media.hidden = true;
@@ -1273,7 +1364,13 @@
     var btnMapClose = $('btnMapClose');
     if (btnMapClose) btnMapClose.addEventListener('click', function () { toggleMap(false); });
     var tourChip = $('tourChip');
-    if (tourChip) tourChip.addEventListener('click', function () { toggleMap(); });
+    if (tourChip) tourChip.addEventListener('click', function () {
+      if (navMode) exitNavMode(true); else enterNavMode();
+    });
+    var btnOpenAr = $('btnOpenAr');
+    if (btnOpenAr) btnOpenAr.addEventListener('click', function () { exitNavMode(true); });
+    var btnNextStop = $('btnNextStop');
+    if (btnNextStop) btnNextStop.addEventListener('click', function () { goNextStop(); });
     var btnImage = $('btnImage');
     if (btnImage) btnImage.addEventListener('click', function () {
       var imgEl = $('focusImg');
