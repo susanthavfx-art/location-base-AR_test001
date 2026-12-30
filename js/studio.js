@@ -512,12 +512,40 @@
         '<div class="wide"><button type="button" class="btn small gps-btn" data-act="gps">📍 දැන් ඉන්න තැන මේ stop එකට ගන්න</button></div>' +
       '</div>';
   }
+  function renderStopTabs() {
+    var tabs = $('stopTabs');
+    if (!tabs) return;
+    tabs.innerHTML = '';
+    state.models.forEach(function (m, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.className = 'stop-tab' + (i === selectedStop ? ' active' : '');
+      b.innerHTML = '<span class="stop-tab-num">' + (i + 1) + '</span><span class="stop-tab-label">' + esc(m.title || m.name || ('Animal ' + (i + 1))) + '</span>';
+      (function (idx) {
+        b.addEventListener('click', function () { selectStop(idx, true); });
+      })(i);
+      tabs.appendChild(b);
+    });
+  }
+  function syncStopTabLabel(i) {
+    var tabs = $('stopTabs');
+    if (!tabs || !tabs.children[i] || !tabs.children[i].querySelector) return;
+    var lab = tabs.children[i].querySelector('.stop-tab-label');
+    if (lab) lab.textContent = state.models[i].title || state.models[i].name || ('Animal ' + (i + 1));
+  }
   function selectStop(i, loadPrev) {
     selectedStop = clamp(i, 0, Math.max(0, state.models.length - 1));
     var wrap = $('stopListEditor');
     if (wrap) {
       for (var k = 0; k < wrap.children.length; k++) {
         wrap.children[k].classList.toggle('selected', k === selectedStop);
+      }
+    }
+    var tabs = $('stopTabs');
+    if (tabs) {
+      for (var t = 0; t < tabs.children.length; t++) {
+        tabs.children[t].classList.toggle('active', t === selectedStop);
       }
     }
     if (loadPrev) loadPreviewForStop(selectedStop);
@@ -545,6 +573,7 @@
       wireStopCard(card, i);
       wrap.appendChild(card);
     });
+    renderStopTabs();
   }
   function wireStopCard(card, i) {
     card.addEventListener('focusin', function () { selectStop(i, false); });
@@ -555,7 +584,7 @@
         var field = el.getAttribute('data-field');
         var v = el.value;
         state.models[i][field] = NUM_FIELDS.indexOf(field) >= 0 ? numOrNull(v) : v;
-        if (field === 'name' && !state.models[i].title) { /* card title falls back to name */ }
+        if (field === 'name' || field === 'title') syncStopTabLabel(i);
         saveDraft();
       });
       el.addEventListener('change', function () {
@@ -672,15 +701,28 @@
     pv.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     wrap.appendChild(pv.renderer.domElement);
     pv.scene = new THREE.Scene();
-    pv.camera = new THREE.PerspectiveCamera(45, w / 280, 0.1, 2000);
+    pv.camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 2000);
     pv.target = new THREE.Vector3(0, 1, 0);
     pv.camera.position.set(5, 3.5, 7);
     pv.camera.lookAt(pv.target);
-    var hemi = new THREE.HemisphereLight(0xd8f3dc, 0x2d4a32, 1.0);
+    var hemi = new THREE.HemisphereLight(0xffffff, 0xd9d3ef, 1.15);
     pv.scene.add(hemi);
-    var sun = new THREE.DirectionalLight(0xffffff, 0.9);
+    var sun = new THREE.DirectionalLight(0xffffff, 1.05);
     sun.position.set(6, 10, 4);
     pv.scene.add(sun);
+    var fill = new THREE.DirectionalLight(0xffffff, 0.45);
+    fill.position.set(-6, 4, -6);
+    pv.scene.add(fill);
+    var grid = new THREE.GridHelper(40, 40, 0xb9b0dd, 0xdcd6f2);
+    if (grid.material) { grid.material.transparent = true; grid.material.opacity = 0.55; }
+    grid.position.y = -0.02;
+    pv.scene.add(grid);
+    pv.disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1, 0.09, 48),
+      new THREE.MeshStandardMaterial({ color: 0xf6f3ff, roughness: 0.9, metalness: 0 })
+    );
+    pv.disc.position.y = -0.045;
+    pv.scene.add(pv.disc);
     pv.turn = new THREE.Group();
     pv.scene.add(pv.turn);
     var dragging = false, lx = 0, ly = 0;
@@ -745,6 +787,7 @@
       wrapG.rotation.y = (m.glbYawDeg || 0) * DEG;
       pv.turn.add(wrapG);
       var fitH = size.y * s, fitL = len * s;
+      if (pv.disc) { var dr = Math.max(fitL * 0.62, fitH * 0.9, 1.6); pv.disc.scale.set(dr, 1, dr); }
       pv.target.set(0, fitH / 2, 0);
       var R = Math.max(fitL * 0.85, fitH, 2.5);
       pv.camera.position.set(R * 0.85, fitH * 0.75 + 1, R * 1.25);
