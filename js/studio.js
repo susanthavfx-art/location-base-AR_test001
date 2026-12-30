@@ -663,7 +663,8 @@
     if (!wrap) return false;
     pv.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     var w = wrap.clientWidth || 420;
-    pv.renderer.setSize(w, 280);
+    var h = wrap.clientHeight || wrap.clientWidth || 280;
+    pv.renderer.setSize(w, h);
     pv.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     wrap.appendChild(pv.renderer.domElement);
     pv.scene = new THREE.Scene();
@@ -884,7 +885,7 @@
     if (outBtn) outBtn.hidden = !loggedIn;
     var pwBtn = $('btnChangePw');
     if (pwBtn) pwBtn.hidden = !loggedIn;
-    ['btnNewTour', 'btnImportCfg'].forEach(function (id) {
+    ['btnNewTour', 'btnImportCfg', 'btnShareTop'].forEach(function (id) {
       var b = $(id);
       if (b) b.hidden = !loggedIn;
     });
@@ -896,7 +897,7 @@
   function bootStudio() {
     session = loadSession();
     applyAuthVisibility();
-    var btnIn = $('btnSignIn'), btnUp = $('btnSignUp'), btnOut = $('btnLogout');
+    var btnIn = $('btnSignIn'), btnOut = $('btnLogout');
     if (btnIn) btnIn.addEventListener('click', function () {
       var em = $('authEmail').value.trim(), pw = $('authPassword').value;
       if (!em || !pw) { setAuthStatus('❌ Email එකයි password එකයි දාන්න', 'err'); return; }
@@ -906,16 +907,6 @@
         bootStudioMain();
         toast('👋 ආයුබෝවන්, ' + (sess.email || 'organizer'));
       }).catch(function (e) { setAuthStatus('❌ ' + e.message, 'err'); });
-    });
-    if (btnUp) btnUp.addEventListener('click', function () {
-      var em2 = $('authEmail').value.trim(), pw2 = $('authPassword').value;
-      if (!em2 || pw2.length < 6) { setAuthStatus('❌ Email එකයි අඩුම අකුරු 6ක password එකකුයි දාන්න', 'err'); return; }
-      setAuthStatus('⏳ Account එක හදනවා…');
-      signUp(em2, pw2).then(function () {
-        applyAuthVisibility();
-        bootStudioMain();
-        toast('🎉 Account එක හැදුණා — tour හදන්න පටන් ගන්න');
-      }).catch(function (e) { setAuthStatus((e.needsConfirm ? '📧 ' : '❌ ') + e.message, e.needsConfirm ? '' : 'err'); });
     });
     var btnPw = $('btnChangePw');
     if (btnPw) btnPw.addEventListener('click', function () {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1d12">
   <title>Tour Studio — Event AR හදන්න (Creator)</title>
-  <link rel="stylesheet" href="css/studio.css?v=20261230-2">
+  <link rel="stylesheet" href="css/studio.css?v=20261230-3">
 </head>
 <body>
   <header class="studio-head">
@@ -21,6 +21,7 @@
       <button id="btnLogout" type="button" class="btn ghost small" hidden>🚪 Logout</button>
       <button id="btnChangePw" type="button" class="btn ghost small" hidden>🔑 Password වෙනස් කරන්න</button>
       <a id="btnPlayerPreview" class="btn ghost" href="index.html" target="_blank" rel="noopener">▶️ Player preview</a>
+      <a id="btnShareTop" class="btn share" href="#publishPanel" hidden>🚀 Publish &amp; share</a>
     </div>
   </header>
 
@@ -41,6 +42,7 @@
   <main class="studio-grid" id="studioMain" hidden>
     <!-- Tour සැකසුම් -->
     <section class="panel" id="tourPanel">
+      <div class="panel-eyebrow">Step 1 · Toolbox</div>
       <h2>🎉 Tour සැකසුම්</h2>
       <div class="form-grid">
         <label>Tour ID (link එකේ ?t= එක)
@@ -86,6 +88,7 @@
 
     <!-- Stops -->
     <section class="panel" id="stopsPanel">
+      <div class="panel-eyebrow">Inspector · Stops</div>
       <h2>📍 Stops <span id="stopCount" class="count-pill">0</span></h2>
       <div id="stopListEditor"></div>
       <button id="btnAddStop" type="button" class="btn primary">➕ Stop එකක් එකතු කරන්න</button>
@@ -95,6 +98,7 @@
     <!-- Preview -->
     <section class="panel" id="previewPanel">
       <h2>🦕 Model preview</h2>
+      <div class="ws-tabs"><span class="ws-tab active">🎬 3D workspace</span><span class="ws-tab">🖱️ Drag = හරවන්න · Scroll = zoom</span></div>
       <div id="previewCanvasWrap"></div>
       <div id="previewInfo" class="readout">Stop එකක GLB තෝරන්න — preview එක මෙතන පේනවා</div>
       <div class="yaw-row">
@@ -109,6 +113,7 @@
 
     <!-- Publish -->
     <section class="panel" id="publishPanel">
+      <div class="panel-eyebrow">Step 3 · Share</div>
       <h2>🚀 Publish</h2>
       <p class="hint">Publish ඔබුවාම GLB/ඡායාරූප/හඬ files Supabase එකට upload වෙලා, tour config එකත් එතන save වෙනවා. ඊට පස්සේ printable QR එකක් එනවා — scan කළාම player එක (user UI) විවෘත වෙනවා.</p>
       <button id="btnPublish" type="button" class="btn publish">🚀 Publish කරන්න</button>
@@ -147,6 +152,6 @@
   <script src="js/vendor/qrcode.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
-  <script src="js/studio.js?v=20261230-2"></script>
+  <script src="js/studio.js?v=20261230-3"></script>
 </body>
 </html>
