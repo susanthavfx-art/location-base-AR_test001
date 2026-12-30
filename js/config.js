@@ -52,7 +52,7 @@ window.DINO_CONFIG = {
     title: 'ඔබේ වීදියේ ඩයිනොසර්',      // ආරම්භක තිරයේ + HUD එකේ නම
     // emoji: '🦖',                 // (optional) ආරම්භක තිරයේ emoji එක
     // subtitle: 'විස්තර පෙළ මෙතනට…', // (optional) ආරම්භක තිරයේ විස්තරය
-    checkRadiusM: 25,              // stop එකකට මීටර් කීයකට ළඟට ආවොත් "සම්පූර්ණ" ද
+    checkRadiusM: 10,              // stop එකකට මීටර් කීයකට ළඟට ආවොත් "සම්පූර්ණ" ද
     mapImage: '',                  // සිතියම් රූපය: 'Media/map.jpg' — හිස් නම් auto සිතියම
     mapBounds: null,               // { minLat, maxLat, minLng, maxLng } — null = stops වලින් auto
     mapOpen: true                  // යෙදුම විවෘත වෙනකොට සිතියම පෙන්වනවද
@@ -80,7 +80,7 @@ window.DINO_CONFIG = {
       // voice: 'Media/triceratop-voice.mp3',
       // link: 'https://en.wikipedia.org/wiki/Triceratops',
       // linkLabel: 'Wikipedia බලන්න',
-      // checkRadiusM: 25
+      // checkRadiusM: 10
     }
     // දෙවැනි stop එකක් ඕනේ නම්: ඉහත block එක copy කරලා bearingDeg /
     // distanceM / glb වෙනස් කරලා list එකට තව එකක් දාන්න. අනුපිළිවෙලින්

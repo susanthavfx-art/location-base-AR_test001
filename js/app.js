@@ -29,7 +29,7 @@
   var tourCfg = {};
   var TOUR_ID = 'default';
   var LS_VISITED = 'dinoAR.visited.default';
-  var CHECK_RADIUS = 25;
+  var CHECK_RADIUS = 10;
   var visitedIds = new Set();
   var mapBoundsCache = null;    // සිතියම් මායිම් (buildMinimap වලින් හදනවා)
   var mapOpen = true;
@@ -142,7 +142,7 @@
     tourCfg = cfg.tour || {};
     TOUR_ID = tourCfg.id || 'default';
     LS_VISITED = 'dinoAR.visited.' + TOUR_ID;
-    CHECK_RADIUS = tourCfg.checkRadiusM || 25;
+    CHECK_RADIUS = tourCfg.checkRadiusM || 10;
     visitedIds = new Set(loadVisitedIds());
     mapOpen = tourCfg.mapOpen !== false;
     if (window.innerWidth && window.innerWidth < 640) mapOpen = false; // phone එකේ map එක වැහුවෙන් පටන් ගන්නවා (🗺️ බොත්තමෙන් අරින්න පුළුවන්)
@@ -1042,8 +1042,8 @@
 
   // ---------- guided navigation: දුර නම් full-screen map එක, ලඟ නම් AR ----------
   function arEnterRadius(d) {
-    var r = (d && d.checkRadiusM) || CHECK_RADIUS || 25;
-    return clamp(r, 12, 35);
+    var r = (d && d.checkRadiusM) || CHECK_RADIUS || 10;
+    return clamp(r * 0.4, 8, 12); // සාමාන්‍යයෙන් ~10 m: check radius එක ලොකු වුණත් උපරිම 12 m, පොඩි වුණත් අවම 8 m
   }
   function navTargetIndex() {
     if (navMode && navTarget >= 0 && navTarget < dinos.length) return navTarget;
