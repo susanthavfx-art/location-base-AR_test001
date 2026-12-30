@@ -111,7 +111,8 @@
       species: 'trike', name: 'Animal ' + n, title: '', color: 0xe0a458,
       lat: null, lon: null, yawDeg: null,
       glb: '', targetLengthM: 9, maxHeightM: 3.4, glbYawDeg: 90,
-      desc: '', image: '', audio: '', voice: '', link: '', linkLabel: '', checkRadiusM: 0
+      desc: '', image: '', audio: '', voice: '', link: '', linkLabel: '', checkRadiusM: 0,
+      animClip: '', animKeys: null
     };
   }
   function normalizeImported(cfg) {
@@ -139,6 +140,8 @@
       s.desc = m.desc || ''; s.image = m.image || ''; s.audio = m.audio || ''; s.voice = m.voice || '';
       s.link = m.link || ''; s.linkLabel = m.linkLabel || '';
       s.checkRadiusM = m.checkRadiusM || 0;
+      s.animClip = m.animClip || '';
+      s.animKeys = (m.animKeys && Array.isArray(m.animKeys.keys)) ? JSON.parse(JSON.stringify(m.animKeys)) : null;
       s.lat = (m.lat != null ? +m.lat : null);
       s.lon = (m.lon != null ? +m.lon : null);
       if (s.lat == null && m.bearingDeg != null && c.location) {
@@ -190,6 +193,10 @@
     if (m.link) s.link = m.link;
     if (m.linkLabel) s.linkLabel = m.linkLabel;
     if (m.checkRadiusM) s.checkRadiusM = +m.checkRadiusM;
+    if (m.animClip) s.animClip = m.animClip;
+    if (m.animKeys && Array.isArray(m.animKeys.keys) && m.animKeys.keys.length) {
+      try { s.animKeys = JSON.parse(JSON.stringify(m.animKeys)); } catch (e) {}
+    }
     return s;
   }
   function buildConfig(cfg, mode, opts) {
@@ -666,11 +673,15 @@
     if (spec.link) bits.push('🔗');
     return bits.join(' ');
   }
-  function cloneStopAsNew(spec, filesIndex) {
+  function cloneStopAsNew(spec, filesIndex, overrides) {
     var c = blankStop(state.models.length + 1);
     var copy = {};
     try { copy = JSON.parse(JSON.stringify(spec || {})); } catch (e) { copy = {}; }
     Object.keys(copy).forEach(function (k) { c[k] = copy[k]; });
+    if (overrides) {
+      if (overrides.animClip != null) c.animClip = overrides.animClip;
+      if (overrides.animKeys) { try { c.animKeys = JSON.parse(JSON.stringify(overrides.animKeys)); } catch (e) {} }
+    }
     c.lat = null; c.lon = null; c.yawDeg = null; // GPS තැන අලුත් event එකට හදන්න ඕනේ
     var ni = state.models.length;
     ['glb', 'image', 'audio', 'voice'].forEach(function (f) {
@@ -716,7 +727,7 @@
     var d = document.createElement('div'); d.className = 'lib-empty'; d.textContent = text; return d;
   }
   var LS_LIBRARY = 'tourStudio.library.v1';
-  var libStore = { groups: [], assign: {}, hiddenGroups: [] };
+  var libStore = { groups: [], assign: {}, hiddenGroups: [], thumbs: {}, clips: {}, keys: {} };
   var libFilterGroup = 'All';
   var libPreviewKey = null;
   function loadLibStore() {
@@ -728,6 +739,9 @@
         libStore.groups = Array.isArray(parsed.groups) ? parsed.groups : [];
         libStore.assign = parsed.assign || {};
         libStore.hiddenGroups = Array.isArray(parsed.hiddenGroups) ? parsed.hiddenGroups : [];
+        libStore.thumbs = parsed.thumbs || {};
+        libStore.clips = parsed.clips || {};
+        libStore.keys = parsed.keys || {};
       }
     } catch (e) {}
   }
@@ -774,6 +788,12 @@
     });
     return entries;
   }
+  function curLibKey(i, m) {
+    return 'cur:' + ((state.tour && state.tour.id) || 'tour') + ':' + i + ':' + ((m && m.name) || i);
+  }
+  function thumbKeyFor(spec, fallbackKey) {
+    return (spec && spec.glb) ? ('url:' + spec.glb) : (fallbackKey || null);
+  }
   function entryGroup(entry) {
     if (libStore.assign[entry.key]) return libStore.assign[entry.key];
     var g = inferGroup(entry.spec);
@@ -804,8 +824,9 @@
     var main = document.createElement('button');
     main.type = 'button'; main.className = 'lib-card-main';
     var thumb = document.createElement('span'); thumb.className = 'lib-thumb';
-    if (spec.image) {
-      var im = document.createElement('img'); im.src = spec.image; im.alt = '';
+    var thumbSrc = spec.image || (libStore.thumbs && (libStore.thumbs[thumbKeyFor(spec, entry.key)] || libStore.thumbs[entry.key])) || '';
+    if (thumbSrc) {
+      var im = document.createElement('img'); im.src = thumbSrc; im.alt = '';
       thumb.appendChild(im);
     } else {
       thumb.textContent = modelEmoji(spec);
@@ -819,12 +840,22 @@
       libPreviewKey = entry.key;
       var grid = $('libModelGrid');
       if (grid) for (var k = 0; k < grid.children.length; k++) grid.children[k].classList.toggle('active', grid.children[k] === card);
-      previewLibrarySpec(spec, entry.filesIndex);
+      previewLibrarySpec(spec, entry.filesIndex, entry.key);
     });
     var add = document.createElement('button');
     add.type = 'button'; add.className = 'lib-card-add'; add.textContent = '+';
     add.title = t('Add as a new stop (pin GPS after)', 'අලුත් stop එකක් විදිහට එක් කරන්න (පස්සේ GPS දෙන්න)');
-    add.addEventListener('click', function () { cloneStopAsNew(spec, entry.filesIndex); });
+    add.addEventListener('click', function () {
+      var ov = null;
+      var cClip = libStore.clips && libStore.clips[entry.key];
+      var cKeys = libStore.keys && libStore.keys[entry.key];
+      if (cClip || cKeys) {
+        ov = {};
+        if (cClip) ov.animClip = cClip;
+        if (cKeys) { try { ov.animKeys = JSON.parse(JSON.stringify(cKeys)); } catch (e) {} }
+      }
+      cloneStopAsNew(spec, entry.filesIndex, ov);
+    });
     var sel = document.createElement('select');
     sel.className = 'lib-card-group';
     sel.setAttribute('aria-label', t('Group', 'Group එක'));
@@ -924,7 +955,7 @@
   }
 
   // ---------- GLB preview ----------
-  var pv = { ready: false, renderer: null, scene: null, camera: null, turn: null, mixer: null, yaw: 0, target: null };
+  var pv = { ready: false, renderer: null, scene: null, camera: null, turn: null, mixer: null, yaw: 0, target: null, animG: null, actions: {}, clips: [], curClip: null };
   function computeGLBBounds(scene) {
     var total = new THREE.Box3(); var found = false;
     scene.traverse(function (o) {
@@ -982,7 +1013,7 @@
     if (!window.THREE || !THREE.GLTFLoader) { setPreviewInfo('Preview වලට Three.js ඕනේ'); return false; }
     var wrap = $('previewCanvasWrap');
     if (!wrap) return false;
-    pv.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    pv.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     if (THREE.sRGBEncoding) pv.renderer.outputEncoding = THREE.sRGBEncoding;
     var w = wrap.clientWidth || 420;
     var h = wrap.clientHeight || wrap.clientWidth || 280;
@@ -1053,6 +1084,14 @@
     });
     pv.renderer.setAnimationLoop(function () {
       if (pv.mixer) pv.mixer.update(0.016);
+      if (PVTL.playing) {
+        var pvNow = (window.performance && performance.now) ? performance.now() : Date.now();
+        var pvDt = Math.min(Math.max((pvNow - (PVTL.lastTs || pvNow)) / 1000, 0), 0.1);
+        PVTL.lastTs = pvNow;
+        PVTL.time = (PVTL.time + pvDt) % PVTL.duration;
+        applyTlPose(PVTL.keys.length ? poseAtKeys(PVTL.keys, PVTL.duration, PVTL.time) : PVTL.cur);
+        syncTlScrub();
+      }
       pv.renderer.render(pv.scene, pv.camera);
     });
     pv.ready = true;
@@ -1061,22 +1100,32 @@
   function loadPreviewForStop(i) {
     var m = state.models[i];
     if (!m) return;
-    loadModelIntoPreview(m, files[i + ':glb'], i);
+    loadModelIntoPreview(m, files[i + ':glb'], i, { kind: 'stop', index: i, key: curLibKey(i, m) });
   }
-  function previewLibrarySpec(spec, filesIndex) {
+  function previewLibrarySpec(spec, filesIndex, entryKey) {
     var f = filesIndex != null ? files[filesIndex + ':glb'] : null;
-    loadModelIntoPreview(spec || {}, f, null);
+    loadModelIntoPreview(spec || {}, f, null, entryKey ? { kind: 'lib', key: entryKey } : null);
   }
-  function loadModelIntoPreview(m, f, idxForMsg) {
+  function loadModelIntoPreview(m, f, idxForMsg, target) {
     if (!initPreview()) return;
     if (!m) return;
+    PVTL.target = target || null;
+    PVTL.time = 0; PVTL.playing = false; syncTlPlayBtn();
+    setTlTarget(m);
+    var thumbKey = thumbKeyFor(m, target && target.key ? target.key : (idxForMsg != null ? curLibKey(idxForMsg, m) : null));
     markYawButtons(m.glbYawDeg || 0);
     var url = null, revoke = false;
     if (f) { url = URL.createObjectURL(f); revoke = true; }
     else if (m.glb) url = m.glb;
-    else { setPreviewInfo(idxForMsg != null ? ('Stop ' + (idxForMsg + 1) + ': GLB file එකක් තෝරන්න — preview එක මෙතන පේනවා') : t('This model has no GLB file.', 'මේ model එකට GLB file එකක් නැහැ.')); return; }
+    else {
+      pv.actions = {}; pv.clips = []; pv.curClip = null; renderPvClips();
+      setPreviewInfo(idxForMsg != null ? ('Stop ' + (idxForMsg + 1) + ': GLB file එකක් තෝරන්න — preview එක මෙතන පේනවා') : t('This model has no GLB file.', 'මේ model එකට GLB file එකක් නැහැ.'));
+      return;
+    }
     while (pv.turn.children.length) pv.turn.remove(pv.turn.children[0]);
     pv.mixer = null;
+    pv.animG = null; pv.actions = {}; pv.clips = []; pv.curClip = null;
+    renderPvClips();
     new THREE.GLTFLoader().load(url, function (gltf) {
       if (revoke) URL.revokeObjectURL(url);
       var scene = gltf.scene;
@@ -1110,7 +1159,12 @@
       wrapG.add(scene);
       wrapG.scale.set(s, s, s);
       wrapG.rotation.y = (m.glbYawDeg || 0) * DEG;
-      pv.turn.add(wrapG);
+      var animG = new THREE.Group();
+      animG.name = 'pvAnimG';
+      animG.add(wrapG);
+      pv.animG = animG;
+      pv.turn.add(animG);
+      applyTlPose(PVTL.keys.length ? poseAtKeys(PVTL.keys, PVTL.duration, 0) : PVTL.cur);
       var fitH = size.y * s, fitL = len * s;
       if (pv.disc) { var dr = Math.max(fitL * 0.62, fitH * 0.9, 1.6); pv.disc.scale.set(dr, 1, dr); }
       pv.target.set(0, fitH / 2, 0);
@@ -1118,13 +1172,20 @@
       pv.camera.position.set(R * 0.85, fitH * 0.75 + 1, R * 1.25);
       pv.camera.lookAt(pv.target);
       pv.turn.rotation.set(0, 0, 0);
+      pv.actions = {}; pv.clips = []; pv.curClip = null;
       if (gltf.animations && gltf.animations.length && THREE.AnimationMixer) {
         pv.mixer = new THREE.AnimationMixer(scene);
-        pv.mixer.clipAction(gltf.animations[0]).play();
+        pv.clips = gltf.animations.slice();
+        pv.clips.forEach(function (clip, ci) {
+          pv.actions[clip.name || ('clip' + ci)] = pv.mixer.clipAction(clip);
+        });
+        playPreviewClip(pickClipName(Object.keys(pv.actions), targetClipName(m)), false);
       }
+      renderPvClips();
       setPreviewInfo('🦕 ' + (m.title || m.name) +
         '\nඇත්ත bounds: ' + fmt(size.x, 2) + ' × ' + fmt(size.y, 2) + ' × ' + fmt(size.z, 2) + ' m' +
         '\nPlayer fit: දිග ≈ ' + fmt(fitL, 1) + ' m · උස ≈ ' + fmt(fitH, 1) + ' m');
+      capturePreviewThumb(thumbKey);
     }, undefined, function (err) {
       if (revoke) URL.revokeObjectURL(url);
       setPreviewInfo('Preview load වුණේ නැහැ: ' + ((err && err.message) || err));
@@ -1156,7 +1217,225 @@
     libPreviewKey = null;
     var grid = $('libModelGrid');
     if (grid) for (var k = 0; k < grid.children.length; k++) grid.children[k].classList.remove('active');
+    pv.animG = null; pv.actions = {}; pv.clips = []; pv.curClip = null;
+    PVTL.playing = false; PVTL.target = null; PVTL.keys = []; PVTL.time = 0;
+    syncTlPlayBtn(); renderPvClips(); renderTlKeys();
+    applyTlPose({ x: 0, y: 0, z: 0, rot: 0, scale: 1 });
     setPreviewInfo(t('Preview cleared — model removed from here only (not from the group or the tour). Click a model card or select a stop to preview again.', 'Preview එක හිස් කළා — model එක අයින් කළේ මෙතනින් විතරයි (group එකෙන්වත් tour එකෙන්වත් නෙවෙයි). model card එකක් click කරන්න නැත්නම් stop එකක් තෝරන්න, preview එක නැවත එනවා.'));
+  }
+
+  // ---------- preview thumbnails, clip picker, keyframe timeline ----------
+  var PVTL = { duration: 5, keys: [], time: 0, playing: false, lastTs: 0, cur: { x: 0, y: 0, z: 0, rot: 0, scale: 1 }, target: null };
+  function poseAtKeys(keys, duration, t) {
+    var empty = { x: 0, y: 0, z: 0, rot: 0, scale: 1 };
+    if (!keys || !keys.length) return empty;
+    var dur = Math.max(+duration || 5, 0.1);
+    var tt = ((+t % dur) + dur) % dur;
+    var ks = keys.slice().sort(function (a, b) { return (+a.t || 0) - (+b.t || 0); });
+    function poseOf(k) {
+      return { x: +k.x || 0, y: +k.y || 0, z: +k.z || 0, rot: +k.rot || 0, scale: (+k.scale > 0 ? +k.scale : 1) };
+    }
+    if (ks.length === 1) return poseOf(ks[0]);
+    var prev = null;
+    for (var j = 0; j < ks.length; j++) { if ((+ks[j].t || 0) <= tt) prev = ks[j]; }
+    var next;
+    if (prev) next = ks[(ks.indexOf(prev) + 1) % ks.length];
+    else { prev = ks[ks.length - 1]; next = ks[0]; }
+    var pt = +prev.t || 0, nt = +next.t || 0;
+    if (prev === ks[ks.length - 1] && nt <= pt) nt += dur;
+    if (prev === next) return poseOf(prev);
+    var span = nt - pt;
+    if (!(span > 0)) return poseOf(next);
+    var at = tt < pt ? tt + dur : tt;
+    var f = Math.min(Math.max((at - pt) / span, 0), 1);
+    var A = poseOf(prev), B = poseOf(next);
+    return {
+      x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, z: A.z + (B.z - A.z) * f,
+      rot: A.rot + (B.rot - A.rot) * f, scale: A.scale + (B.scale - A.scale) * f
+    };
+  }
+  function capturePreviewThumb(key) {
+    if (!key || !pv.ready || !pv.renderer || !pv.renderer.domElement || !pv.scene || !pv.camera) return;
+    try {
+      pv.renderer.render(pv.scene, pv.camera);
+      var src = pv.renderer.domElement;
+      if (!src.width || !src.height) return;
+      var cw = 288, ch = 216;
+      var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      var ctx = c.getContext && c.getContext('2d');
+      if (!ctx) return;
+      var sr = src.width / src.height, tr = cw / ch, sw, sh, sx, sy;
+      if (sr > tr) { sh = src.height; sw = sh * tr; sx = (src.width - sw) / 2; sy = 0; }
+      else { sw = src.width; sh = sw / tr; sx = 0; sy = (src.height - sh) / 2; }
+      ctx.fillStyle = '#efeaf9'; ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, cw, ch);
+      var url = c.toDataURL('image/jpeg', 0.72);
+      if (!url || url.indexOf('data:') !== 0) return;
+      if (!libStore.thumbs) libStore.thumbs = {};
+      libStore.thumbs[key] = url;
+      saveLibStore();
+      try { renderLibraryLists(); } catch (e) {}
+    } catch (e) {}
+  }
+  function pickClipName(names, preferred) {
+    if (!names || !names.length) return null;
+    if (preferred && names.indexOf(preferred) >= 0) return preferred;
+    for (var i = 0; i < names.length; i++) if (/idle|rest|stand/i.test(names[i])) return names[i];
+    return names[0];
+  }
+  function targetClipName(spec) {
+    var tg = PVTL.target;
+    if (tg && tg.kind === 'lib' && tg.key && libStore.clips && libStore.clips[tg.key]) return libStore.clips[tg.key];
+    return (spec && spec.animClip) || '';
+  }
+  function saveTargetClip(name) {
+    var tg = PVTL.target;
+    if (!tg) return;
+    if (tg.kind === 'stop' && tg.index != null && state.models[tg.index]) {
+      state.models[tg.index].animClip = name;
+      saveDraft();
+    } else if (tg.kind === 'lib' && tg.key) {
+      if (!libStore.clips) libStore.clips = {};
+      libStore.clips[tg.key] = name;
+      saveLibStore();
+    }
+  }
+  function playPreviewClip(name, save) {
+    if (!pv.mixer || !pv.actions || !pv.actions[name]) return;
+    Object.keys(pv.actions).forEach(function (k) {
+      var a = pv.actions[k];
+      if (!a) return;
+      if (k === name) {
+        if (a.reset) a.reset();
+        if (a.setLoop && window.THREE && THREE.LoopRepeat != null) { try { a.setLoop(THREE.LoopRepeat, Infinity); } catch (e) {} }
+        a.play();
+      } else if (a.stop) a.stop();
+    });
+    pv.curClip = name;
+    renderPvClips();
+    if (save) saveTargetClip(name);
+  }
+  function renderPvClips() {
+    var row = $('pvClipsRow'), box = $('pvClips');
+    if (!box) return;
+    box.innerHTML = '';
+    var names = Object.keys(pv.actions || {});
+    if (row) row.hidden = !names.length;
+    names.forEach(function (nm) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn small ghost pv-clip-btn' + (nm === pv.curClip ? ' active' : '');
+      b.textContent = '🎬 ' + nm;
+      b.addEventListener('click', function () { playPreviewClip(nm, true); });
+      box.appendChild(b);
+    });
+  }
+  function targetTlData(spec) {
+    var tg = PVTL.target, src = null;
+    if (tg && tg.kind === 'lib' && tg.key && libStore.keys && libStore.keys[tg.key]) src = libStore.keys[tg.key];
+    else if (spec && spec.animKeys) src = spec.animKeys;
+    var keys = (src && Array.isArray(src.keys)) ? JSON.parse(JSON.stringify(src.keys)) : [];
+    return { duration: (src && +src.duration > 0) ? +src.duration : 5, keys: keys };
+  }
+  function saveTlTarget() {
+    var tg = PVTL.target;
+    if (!tg) return;
+    var data = { duration: PVTL.duration, keys: JSON.parse(JSON.stringify(PVTL.keys)) };
+    if (tg.kind === 'stop' && tg.index != null && state.models[tg.index]) {
+      if (data.keys.length) state.models[tg.index].animKeys = data; else delete state.models[tg.index].animKeys;
+      saveDraft();
+    } else if (tg.kind === 'lib' && tg.key) {
+      if (!libStore.keys) libStore.keys = {};
+      if (data.keys.length) libStore.keys[tg.key] = data; else delete libStore.keys[tg.key];
+      saveLibStore();
+    }
+  }
+  function syncTlPlayBtn() { var b = $('btnTlPlay'); if (b) b.textContent = PVTL.playing ? '⏸' : '▶'; }
+  function syncTlSliders(p) {
+    var ex = $('tlX'), ey = $('tlY'), ez = $('tlZ'), er = $('tlRot'), es = $('tlScale');
+    if (ex) ex.value = p.x; if (ey) ey.value = p.y; if (ez) ez.value = p.z; if (er) er.value = p.rot; if (es) es.value = p.scale;
+    var vx = $('tlXVal'), vy = $('tlYVal'), vz = $('tlZVal'), vr = $('tlRotVal'), vs = $('tlScaleVal');
+    if (vx) vx.textContent = (+p.x).toFixed(1);
+    if (vy) vy.textContent = (+p.y).toFixed(1);
+    if (vz) vz.textContent = (+p.z).toFixed(1);
+    if (vr) vr.textContent = Math.round(+p.rot) + '°';
+    if (vs) vs.textContent = (+p.scale).toFixed(2) + '×';
+  }
+  function readTlSliders() {
+    function num(id, fb) { var el = $(id); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : fb; }
+    return {
+      x: num('tlX', PVTL.cur.x), y: num('tlY', PVTL.cur.y), z: num('tlZ', PVTL.cur.z),
+      rot: num('tlRot', PVTL.cur.rot), scale: Math.max(num('tlScale', PVTL.cur.scale), 0.05)
+    };
+  }
+  function applyTlPose(p) {
+    if (!p) p = { x: 0, y: 0, z: 0, rot: 0, scale: 1 };
+    PVTL.cur = { x: +p.x || 0, y: +p.y || 0, z: +p.z || 0, rot: +p.rot || 0, scale: (+p.scale > 0 ? +p.scale : 1) };
+    if (pv.animG) {
+      pv.animG.position.set(PVTL.cur.x, PVTL.cur.y, PVTL.cur.z);
+      pv.animG.rotation.y = PVTL.cur.rot * DEG;
+      pv.animG.scale.set(PVTL.cur.scale, PVTL.cur.scale, PVTL.cur.scale);
+    }
+    syncTlSliders(PVTL.cur);
+  }
+  function syncTlScrub() {
+    var sc = $('tlScrub');
+    if (sc) sc.value = Math.round((PVTL.duration > 0 ? PVTL.time / PVTL.duration : 0) * 1000);
+    var lab = $('tlTimeLabel');
+    if (lab) lab.textContent = (+PVTL.time).toFixed(1) + 's / ' + (+PVTL.duration) + 's';
+  }
+  function renderTlKeys() {
+    var box = $('tlKeys');
+    if (!box) return;
+    box.innerHTML = '';
+    PVTL.keys.forEach(function (k) {
+      var chip = document.createElement('span'); chip.className = 'tl-key-chip';
+      var jump = document.createElement('button'); jump.type = 'button'; jump.className = 'tl-key-jump';
+      jump.textContent = '◆ ' + (+k.t || 0).toFixed(1) + 's';
+      jump.title = t('Jump to this keyframe', 'මේ keyframe එකට යන්න');
+      (function (kk) {
+        jump.addEventListener('click', function () {
+          PVTL.time = +kk.t || 0; PVTL.playing = false; syncTlPlayBtn();
+          applyTlPose(PVTL.keys.length ? poseAtKeys(PVTL.keys, PVTL.duration, PVTL.time) : PVTL.cur);
+          syncTlScrub();
+        });
+      })(k);
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'tl-key-del'; del.textContent = '✖';
+      del.title = t('Delete keyframe', 'Keyframe එක මකන්න');
+      (function (kk) {
+        del.addEventListener('click', function () {
+          PVTL.keys = PVTL.keys.filter(function (x) { return x !== kk; });
+          saveTlTarget(); renderTlKeys();
+        });
+      })(k);
+      chip.appendChild(jump); chip.appendChild(del);
+      box.appendChild(chip);
+    });
+  }
+  function setTlTarget(spec) {
+    var d = targetTlData(spec);
+    PVTL.duration = d.duration; PVTL.keys = d.keys; PVTL.time = 0; PVTL.playing = false;
+    PVTL.cur = { x: 0, y: 0, z: 0, rot: 0, scale: 1 };
+    syncTlPlayBtn();
+    var durEl = $('tlDur'); if (durEl) durEl.value = PVTL.duration;
+    applyTlPose(PVTL.cur);
+    syncTlScrub();
+    renderTlKeys();
+  }
+  function addTlKeyframe() {
+    if (!PVTL.target) { toast(t('Preview a model first.', 'කලින් model එකක් preview කරන්න.')); return; }
+    var cur = readTlSliders();
+    function r1(v) { return Math.round(v * 10) / 10; }
+    var tt = Math.round(PVTL.time * 10) / 10;
+    var key = {
+      t: tt, x: r1(cur.x), y: r1(cur.y), z: r1(cur.z),
+      rot: Math.round(cur.rot), scale: Math.round(cur.scale * 100) / 100
+    };
+    PVTL.keys = PVTL.keys.filter(function (k) { return Math.abs((+k.t || 0) - tt) > 0.001; });
+    PVTL.keys.push(key);
+    PVTL.keys.sort(function (a, b) { return a.t - b.t; });
+    saveTlTarget(); renderTlKeys();
+    toast('🎞 ' + t('Keyframe added at ', 'Keyframe එක දැම්මා: ') + tt.toFixed(1) + 's');
   }
 
   // ---------- Publish ----------
@@ -1470,6 +1749,52 @@
     });
     var btnClearPreview = $('btnClearPreview');
     if (btnClearPreview) btnClearPreview.addEventListener('click', clearPreview);
+    var btnTlPlay = $('btnTlPlay');
+    if (btnTlPlay) btnTlPlay.addEventListener('click', function () {
+      PVTL.playing = !PVTL.playing;
+      PVTL.lastTs = (window.performance && performance.now) ? performance.now() : Date.now();
+      syncTlPlayBtn();
+    });
+    var tlScrubEl = $('tlScrub');
+    if (tlScrubEl) tlScrubEl.addEventListener('input', function () {
+      var fr = Math.min(Math.max((parseFloat(tlScrubEl.value) || 0) / 1000, 0), 1);
+      PVTL.time = PVTL.duration * fr;
+      applyTlPose(PVTL.keys.length ? poseAtKeys(PVTL.keys, PVTL.duration, PVTL.time) : PVTL.cur);
+      syncTlScrub();
+    });
+    ['tlX', 'tlY', 'tlZ', 'tlRot', 'tlScale'].forEach(function (id) {
+      var elx = $(id);
+      if (elx) elx.addEventListener('input', function () {
+        PVTL.playing = false; syncTlPlayBtn();
+        applyTlPose(readTlSliders());
+      });
+    });
+    var btnTlReset = $('btnTlReset');
+    if (btnTlReset) btnTlReset.addEventListener('click', function () {
+      PVTL.playing = false; syncTlPlayBtn();
+      applyTlPose({ x: 0, y: 0, z: 0, rot: 0, scale: 1 });
+    });
+    var btnTlKey = $('btnTlKey');
+    if (btnTlKey) btnTlKey.addEventListener('click', addTlKeyframe);
+    var btnTlClear = $('btnTlClear');
+    if (btnTlClear) btnTlClear.addEventListener('click', function () {
+      if (!PVTL.keys.length) return;
+      var okClear = (window.confirm || function () { return true; }).call(window, t('Delete all keyframes?', 'සියලුම keyframes මකන්නද?'));
+      if (!okClear) return;
+      PVTL.keys = [];
+      saveTlTarget(); renderTlKeys();
+      toast('🗑 ' + t('Keyframes deleted.', 'Keyframes මැකුවා.'));
+    });
+    var tlDurEl = $('tlDur');
+    if (tlDurEl) tlDurEl.addEventListener('change', function () {
+      var d = Math.min(Math.max(parseFloat(tlDurEl.value) || 5, 1), 30);
+      PVTL.duration = d; tlDurEl.value = d;
+      PVTL.keys = PVTL.keys.filter(function (k) { return (+k.t || 0) <= d; });
+      if (PVTL.time > d) PVTL.time = 0;
+      saveTlTarget(); renderTlKeys();
+      applyTlPose(PVTL.keys.length ? poseAtKeys(PVTL.keys, PVTL.duration, PVTL.time) : PVTL.cur);
+      syncTlScrub();
+    });
     $('btnPublish').addEventListener('click', publishTour);
     $('btnDownloadConfig').addEventListener('click', downloadConfig);
     $('btnPrintQr').addEventListener('click', function () { window.print(); });
@@ -1534,6 +1859,7 @@
       renderLibraryLists: renderLibraryLists,
       previewLibrarySpec: previewLibrarySpec,
       clearPreview: clearPreview,
+      poseAtKeys: poseAtKeys,
       getPublishedTours: function () { return publishedTours; }
     },
     auth: {

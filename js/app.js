@@ -348,6 +348,35 @@
 
   // GLB එක load කරලා ඇත්ත ප්‍රමාණයට scale කරලා, පොළොවෙහි තියලා,
   // animations බොත්තම් වලට හදනවා. Load fail නම් procedural fallback එක එහෙමම තියෙනවා.
+  // Studio timeline keyframes එක interpolate කරනවා (loop වෙනවා).
+  function poseAtKeys(keys, duration, t) {
+    var empty = { x: 0, y: 0, z: 0, rot: 0, scale: 1 };
+    if (!keys || !keys.length) return empty;
+    var dur = Math.max(+duration || 5, 0.1);
+    var tt = ((+t % dur) + dur) % dur;
+    var ks = keys.slice().sort(function (a, b) { return (+a.t || 0) - (+b.t || 0); });
+    function poseOf(k) {
+      return { x: +k.x || 0, y: +k.y || 0, z: +k.z || 0, rot: +k.rot || 0, scale: (+k.scale > 0 ? +k.scale : 1) };
+    }
+    if (ks.length === 1) return poseOf(ks[0]);
+    var prev = null;
+    for (var j = 0; j < ks.length; j++) { if ((+ks[j].t || 0) <= tt) prev = ks[j]; }
+    var next;
+    if (prev) next = ks[(ks.indexOf(prev) + 1) % ks.length];
+    else { prev = ks[ks.length - 1]; next = ks[0]; }
+    var pt = +prev.t || 0, nt = +next.t || 0;
+    if (prev === ks[ks.length - 1] && nt <= pt) nt += dur;
+    if (prev === next) return poseOf(prev);
+    var span = nt - pt;
+    if (!(span > 0)) return poseOf(next);
+    var at = tt < pt ? tt + dur : tt;
+    var f = Math.min(Math.max((at - pt) / span, 0), 1);
+    var A = poseOf(prev), B = poseOf(next);
+    return {
+      x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, z: A.z + (B.z - A.z) * f,
+      rot: A.rot + (B.rot - A.rot) * f, scale: A.scale + (B.scale - A.scale) * f
+    };
+  }
   function loadGLBModel(spec, model, fallback, entry) {
     if (!THREE.GLTFLoader) return;
     var loader = new THREE.GLTFLoader();
@@ -383,8 +412,12 @@
       wrap.add(scene);
       wrap.scale.set(s, s, s);
       wrap.rotation.y = (spec.glbYawDeg || 0) * DEG;
+      var animG = new THREE.Group();
+      animG.add(wrap);
       model.group.remove(fallback.group);
-      model.group.add(wrap);
+      model.group.add(animG);
+      entry.animG = animG;
+      entry.animKeys = (spec.animKeys && Array.isArray(spec.animKeys.keys) && spec.animKeys.keys.length) ? spec.animKeys : null;
       model.loaded = true;
       model.height = size.y * s;
       entry.heightM = model.height;
@@ -425,9 +458,13 @@
           return 100;
         };
         model.clipNames.sort(function (a, b) { return scoreOf(a) - scoreOf(b); });
-        var def = model.clipNames[0];
-        for (var i = 0; i < model.clipNames.length; i++) {
-          if (/idle|rest|stand/i.test(model.clipNames[i])) { def = model.clipNames[i]; break; }
+        var def = null;
+        if (spec.animClip && model.clipNames.indexOf(spec.animClip) >= 0) def = spec.animClip;
+        if (!def) {
+          def = model.clipNames[0];
+          for (var i = 0; i < model.clipNames.length; i++) {
+            if (/idle|rest|stand/i.test(model.clipNames[i])) { def = model.clipNames[i]; break; }
+          }
         }
         model.setAnimation(def);
       }
@@ -493,6 +530,13 @@
       // ★ දිශාව fixed: ඔබ වටේ ඇවිද්දට මොඩලය ඔබ දිහා හැරෙන්නේ නැහැ.
       //   ඉදිරිය/පැත්ත/පිටුපස දැකීමෙන් වටේ ඇවිදින හැඟීම ලැබෙනවා.
       d.group.rotation.y = d.fixedYawRad;
+      if (d.animG && d.animKeys) {
+        var kPose = poseAtKeys(d.animKeys.keys, d.animKeys.duration || 5, t || 0);
+        d.animG.position.set(kPose.x || 0, kPose.y || 0, kPose.z || 0);
+        d.animG.rotation.y = (kPose.rot || 0) * DEG;
+        var kScale = kPose.scale || 1;
+        d.animG.scale.set(kScale, kScale, kScale);
+      }
       d.group.visible = dist <= RADIUS_M;
       d.dino.update(t, i === selected && d.group.visible, dt);
     }
