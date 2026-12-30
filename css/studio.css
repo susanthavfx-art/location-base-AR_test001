@@ -277,3 +277,42 @@ textarea { resize: vertical; min-height: 56px; }
 .lib-sub { font-size: 11px; color: var(--muted); }
 .lib-actions { display: flex; gap: 6px; flex: none; }
 .lib-empty { font-size: 12.5px; color: var(--muted); padding: 4px 2px; }
+
+/* ---------- models library: group chips + card grid (WebAR01 Objects style) ---------- */
+.lib-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.lib-chip {
+  padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--panel-border); background: #ffffff;
+  color: var(--muted); font-size: 12px; font-weight: 700;
+}
+.lib-chip.active { background: var(--purple); color: #fff; border-color: transparent; }
+.lib-chip-new { border-style: dashed; }
+.lib-group-actions { margin-bottom: 8px; }
+.lib-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.lib-card {
+  position: relative; border: 1px solid var(--panel-border); border-radius: 14px;
+  background: #ffffff; padding: 8px;
+}
+.lib-card.active { border-color: var(--purple); box-shadow: 0 0 0 2px rgba(139,92,246,.35); }
+.lib-card-main {
+  display: flex; flex-direction: column; gap: 3px; width: 100%;
+  background: none; border: none; padding: 0; cursor: pointer; text-align: left;
+  font-family: inherit; color: var(--text);
+}
+.lib-thumb {
+  height: 72px; border-radius: 10px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 38px; background: linear-gradient(180deg, #f4f2fc, #e7e3f7);
+}
+.lib-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lib-card-name { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-card-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-card-add {
+  position: absolute; top: 6px; right: 6px; width: 26px; height: 26px;
+  border-radius: 50%; border: none; cursor: pointer;
+  background: var(--purple); color: #fff; font-size: 16px; font-weight: 800; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 3px 8px rgba(109,40,217,.4);
+}
+.lib-card-add:active { transform: scale(.92); }
+.lib-card-group { width: 100%; margin-top: 6px; font-size: 11.5px; padding: 4px 6px; }
