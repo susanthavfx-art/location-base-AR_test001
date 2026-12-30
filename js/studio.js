@@ -695,6 +695,7 @@
     var wrap = $('previewCanvasWrap');
     if (!wrap) return false;
     pv.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    if (THREE.sRGBEncoding) pv.renderer.outputEncoding = THREE.sRGBEncoding;
     var w = wrap.clientWidth || 420;
     var h = wrap.clientHeight || wrap.clientWidth || 280;
     pv.renderer.setSize(w, h);
@@ -705,12 +706,12 @@
     pv.target = new THREE.Vector3(0, 1, 0);
     pv.camera.position.set(5, 3.5, 7);
     pv.camera.lookAt(pv.target);
-    var hemi = new THREE.HemisphereLight(0xffffff, 0xd9d3ef, 1.15);
+    var hemi = new THREE.HemisphereLight(0xffffff, 0xd9d3ef, 1.5);
     pv.scene.add(hemi);
-    var sun = new THREE.DirectionalLight(0xffffff, 1.05);
+    var sun = new THREE.DirectionalLight(0xffffff, 1.35);
     sun.position.set(6, 10, 4);
     pv.scene.add(sun);
-    var fill = new THREE.DirectionalLight(0xffffff, 0.45);
+    var fill = new THREE.DirectionalLight(0xffffff, 0.7);
     fill.position.set(-6, 4, -6);
     pv.scene.add(fill);
     var grid = new THREE.GridHelper(40, 40, 0xb9b0dd, 0xdcd6f2);
@@ -765,7 +766,13 @@
         if (o.isMesh) {
           o.frustumCulled = false;
           var mats = Array.isArray(o.material) ? o.material : [o.material];
-          mats.forEach(function (mm) { if (mm) mm.side = THREE.DoubleSide; });
+          mats.forEach(function (mm) {
+            if (!mm) return;
+            mm.side = THREE.DoubleSide;
+            if ('metalness' in mm) mm.metalness = Math.min(mm.metalness || 0, 0.15);
+            if ('roughness' in mm) mm.roughness = Math.max(mm.roughness || 0, 0.65);
+            if (mm.map && THREE.sRGBEncoding) mm.map.encoding = THREE.sRGBEncoding;
+          });
         }
       });
       scene.updateMatrixWorld(true);
