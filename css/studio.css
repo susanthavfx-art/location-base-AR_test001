@@ -258,3 +258,22 @@ textarea { resize: vertical; min-height: 56px; }
 #tourPanel::-webkit-scrollbar-thumb, #stopsPanel::-webkit-scrollbar-thumb {
   background: rgba(48,38,90,.22); border-radius: 8px;
 }
+
+/* ---------- toolbox tabs (Tour / Models / Lessons) ---------- */
+.tool-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tool-tab {
+  flex: 1; padding: 8px 6px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--panel-border); background: #ffffff;
+  color: var(--muted); font-weight: 700; font-size: 13px;
+}
+.tool-tab.active { background: var(--purple); color: #fff; border-color: transparent; }
+.lib-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.lib-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border: 1px solid var(--panel-border); border-radius: 12px;
+  padding: 8px 10px; background: rgba(48,38,90,.03);
+}
+.lib-name { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-sub { font-size: 11px; color: var(--muted); }
+.lib-actions { display: flex; gap: 6px; flex: none; }
+.lib-empty { font-size: 12.5px; color: var(--muted); padding: 4px 2px; }

@@ -18,6 +18,8 @@
   var EARTH_R = 6371000;
   var LS_DRAFT = 'tourStudio.draft.v1';
   var SUPA = window.SUPABASE_CONFIG || {};
+  var LANG = 'si';
+  function t(en, si) { return LANG === 'en' ? en : si; }
   // ---------- organizer session (Supabase Auth) ----------
   var LS_SESSION = 'tourStudio.session.v1';
   var session = null;
@@ -463,10 +465,10 @@
   // ---------- stops editor ----------
   var NUM_FIELDS = ['lat', 'lon', 'yawDeg', 'targetLengthM', 'maxHeightM', 'glbYawDeg', 'checkRadiusM'];
   var FILE_FIELDS = [
-    { key: 'glb', label: 'GLB model', accept: '.glb,model/gltf-binary' },
-    { key: 'image', label: 'ඡායාරූපය', accept: 'image/*' },
-    { key: 'audio', label: 'සතාගේ හඬ (mp3)', accept: 'audio/*' },
-    { key: 'voice', label: 'විස්තර හඬ (mp3)', accept: 'audio/*' }
+    { key: 'glb', labelEn: 'GLB model', labelSi: 'GLB model', accept: '.glb,model/gltf-binary' },
+    { key: 'image', labelEn: 'Photo', labelSi: 'ඡායාරූපය', accept: 'image/*' },
+    { key: 'audio', labelEn: 'Animal sound (mp3)', labelSi: 'සතාගේ හඬ (mp3)', accept: 'audio/*' },
+    { key: 'voice', labelEn: 'Narration voice (mp3)', labelSi: 'විස්තර හඬ (mp3)', accept: 'audio/*' }
   ];
   function fileLabel(i, field) {
     var f = files[i + ':' + field];
@@ -482,34 +484,34 @@
       return '<option value="' + d + '"' + ((+m.glbYawDeg || 0) === d ? ' selected' : '') + '>' + d + '°</option>';
     }).join('');
     var filesHtml = FILE_FIELDS.map(function (fd) {
-      return '<label>' + fd.label +
+      return '<label>' + t(fd.labelEn, fd.labelSi) +
         '<input type="file" class="f-file" data-file="' + fd.key + '" accept="' + fd.accept + '">' +
         '</label><div class="field-file-name" data-filename="' + fd.key + '">' + esc(fileLabel(i, fd.key)) + '</div>';
     }).join('');
     return '' +
       '<div class="stop-card-head">' +
         '<span class="stop-badge">' + (i + 1) + '</span>' +
-        '<input type="text" class="f-name" data-field="name" value="' + esc(m.name) + '" placeholder="සතාගේ නම">' +
-        '<button type="button" class="icon-btn" data-act="up" title="උඩට">▲</button>' +
-        '<button type="button" class="icon-btn" data-act="down" title="පහළට">▼</button>' +
-        '<button type="button" class="icon-btn danger" data-act="del" title="මකන්න">🗑</button>' +
+        '<input type="text" class="f-name" data-field="name" value="' + esc(m.name) + '" placeholder="' + t('Animal name', 'සතාගේ නම') + '">' +
+        '<button type="button" class="icon-btn" data-act="up" title="' + t('Move up', 'උඩට') + '">▲</button>' +
+        '<button type="button" class="icon-btn" data-act="down" title="' + t('Move down', 'පහළට') + '">▼</button>' +
+        '<button type="button" class="icon-btn danger" data-act="del" title="' + t('Delete', 'මකන්න') + '">🗑</button>' +
       '</div>' +
       '<div class="stop-fields">' +
-        '<label>කාඩ් එකේ නම (title)<input type="text" class="f-title" data-field="title" value="' + esc(m.title) + '"></label>' +
+        '<label>' + t('Card name (title)', 'කාඩ් එකේ නම (title)') + '<input type="text" class="f-title" data-field="title" value="' + esc(m.title) + '"></label>' +
         '<label>Fallback species<select class="f-species" data-field="species">' + speciesOpts + '</select></label>' +
         '<label>Latitude<input type="number" step="any" class="f-lat" data-field="lat" value="' + (m.lat == null ? '' : m.lat) + '"></label>' +
         '<label>Longitude<input type="number" step="any" class="f-lon" data-field="lon" value="' + (m.lon == null ? '' : m.lon) + '"></label>' +
-        '<label class="wide">හිස දිශාව yaw° (compass, හිස් නම් auto)' +
+        '<label class="wide">' + t('Heading yaw° (compass, empty = auto)', 'හිස දිශාව yaw° (compass, හිස් නම් auto)') +
           '<input type="number" step="any" class="f-yaw" data-field="yawDeg" value="' + (m.yawDeg == null ? '' : m.yawDeg) + '"></label>' +
         filesHtml +
-        '<label>දිග target (m)<input type="number" step="any" class="f-tlen" data-field="targetLengthM" value="' + (m.targetLengthM || '') + '"></label>' +
-        '<label>උස උපරිම max (m)<input type="number" step="any" class="f-maxh" data-field="maxHeightM" value="' + (m.maxHeightM || '') + '"></label>' +
-        '<label>GLB හිස හරවන්න<select class="f-gyaw" data-field="glbYawDeg">' + yawOpts + '</select></label>' +
-        '<label>Check radius (m, හිස් නම් tour default)<input type="number" step="any" class="f-check" data-field="checkRadiusM" value="' + (m.checkRadiusM || '') + '"></label>' +
-        '<label class="wide">විස්තරය<textarea class="f-desc" data-field="desc">' + esc(m.desc) + '</textarea></label>' +
+        '<label>' + t('Length target (m)', 'දිග target (m)') + '<input type="number" step="any" class="f-tlen" data-field="targetLengthM" value="' + (m.targetLengthM || '') + '"></label>' +
+        '<label>' + t('Max height (m)', 'උස උපරිම max (m)') + '<input type="number" step="any" class="f-maxh" data-field="maxHeightM" value="' + (m.maxHeightM || '') + '"></label>' +
+        '<label>' + t('Rotate GLB head', 'GLB හිස හරවන්න') + '<select class="f-gyaw" data-field="glbYawDeg">' + yawOpts + '</select></label>' +
+        '<label>' + t('Check radius (m, empty = tour default)', 'Check radius (m, හිස් නම් tour default)') + '<input type="number" step="any" class="f-check" data-field="checkRadiusM" value="' + (m.checkRadiusM || '') + '"></label>' +
+        '<label class="wide">' + t('Description', 'විස්තරය') + '<textarea class="f-desc" data-field="desc">' + esc(m.desc) + '</textarea></label>' +
         '<label>Link<input type="url" class="f-link" data-field="link" value="' + esc(m.link) + '" placeholder="https://…"></label>' +
-        '<label>Link නම<input type="text" class="f-linklabel" data-field="linkLabel" value="' + esc(m.linkLabel) + '"></label>' +
-        '<div class="wide"><button type="button" class="btn small gps-btn" data-act="gps">📍 දැන් ඉන්න තැන මේ stop එකට ගන්න</button></div>' +
+        '<label>' + t('Link label', 'Link නම') + '<input type="text" class="f-linklabel" data-field="linkLabel" value="' + esc(m.linkLabel) + '"></label>' +
+        '<div class="wide"><button type="button" class="btn small gps-btn" data-act="gps">' + t('📍 Use my location for this stop', '📍 දැන් ඉන්න තැන මේ stop එකට ගන්න') + '</button></div>' +
       '</div>';
   }
   function renderStopTabs() {
@@ -574,6 +576,7 @@
       wrap.appendChild(card);
     });
     renderStopTabs();
+    renderLibraryLists();
   }
   function wireStopCard(card, i) {
     card.addEventListener('focusin', function () { selectStop(i, false); });
@@ -644,6 +647,127 @@
     selectedStop = state.models.length - 1;
     renderStops(); saveDraft();
     toast('➕ Stop ' + state.models.length + ' එකතු කළා');
+  }
+
+  // ---------- library: Models / Lessons tabs (reuse earlier models) ----------
+  var publishedTours = [];
+  function libStopLabel(spec, idx) {
+    return (spec && (spec.title || spec.name)) || ('Animal ' + (idx + 1));
+  }
+  function hasLessonContent(spec) {
+    return !!(spec && (spec.desc || spec.image || spec.audio || spec.voice || spec.link));
+  }
+  function lessonSub(spec) {
+    var bits = [];
+    if (spec.desc) bits.push('📝');
+    if (spec.image) bits.push('🖼️');
+    if (spec.audio) bits.push('🔊');
+    if (spec.voice) bits.push('🎙️');
+    if (spec.link) bits.push('🔗');
+    return bits.join(' ');
+  }
+  function cloneStopAsNew(spec, filesIndex) {
+    var c = blankStop(state.models.length + 1);
+    var copy = {};
+    try { copy = JSON.parse(JSON.stringify(spec || {})); } catch (e) { copy = {}; }
+    Object.keys(copy).forEach(function (k) { c[k] = copy[k]; });
+    c.lat = null; c.lon = null; c.yawDeg = null; // GPS තැන අලුත් event එකට හදන්න ඕනේ
+    var ni = state.models.length;
+    ['glb', 'image', 'audio', 'voice'].forEach(function (f) {
+      if (filesIndex != null && files[filesIndex + ':' + f]) files[ni + ':' + f] = files[filesIndex + ':' + f];
+    });
+    state.models.push(c);
+    selectedStop = ni;
+    renderStops(); saveDraft(); loadPreviewForStop(ni);
+    toast('🦕 ' + libStopLabel(c, ni) + ' — ' + t('new stop added. Pin its GPS location.', 'අලුත් stop එකක් හැදුණා. දැන් 📍 බොත්තමෙන් තැන දෙන්න'));
+    return ni;
+  }
+  function applyLessonToStop(spec, filesIndex, targetIdx) {
+    var tgt = state.models[targetIdx];
+    if (!tgt) return false;
+    ['desc', 'image', 'audio', 'voice', 'link', 'linkLabel'].forEach(function (f) {
+      tgt[f] = (spec && spec[f]) || '';
+    });
+    ['image', 'audio', 'voice'].forEach(function (f) {
+      if (filesIndex != null && files[filesIndex + ':' + f]) files[targetIdx + ':' + f] = files[filesIndex + ':' + f];
+      else delete files[targetIdx + ':' + f];
+    });
+    saveDraft(); renderStops();
+    toast('📚 ' + t('Content applied to stop ', 'Content එක stop ') + (targetIdx + 1) + t('.', ' එකට දැම්මා'));
+    return true;
+  }
+  function libItemEl(name, sub) {
+    var row = document.createElement('div'); row.className = 'lib-item';
+    var mid = document.createElement('div');
+    var nm = document.createElement('div'); nm.className = 'lib-name'; nm.textContent = name;
+    var sb = document.createElement('div'); sb.className = 'lib-sub'; sb.textContent = sub || '';
+    mid.appendChild(nm); mid.appendChild(sb);
+    var acts = document.createElement('div'); acts.className = 'lib-actions';
+    row.appendChild(mid); row.appendChild(acts);
+    return { row: row, acts: acts };
+  }
+  function libButton(text, cls, fn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn small ' + cls; b.textContent = text;
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function libEmptyEl(text) {
+    var d = document.createElement('div'); d.className = 'lib-empty'; d.textContent = text; return d;
+  }
+  function renderLibraryLists() {
+    var cm = $('libCurrentModels'), pm = $('libPublishedModels');
+    var cl = $('libCurrentLessons'), pl = $('libPublishedLessons');
+    if (!cm || !pm || !cl || !pl) return;
+    cm.innerHTML = ''; pm.innerHTML = ''; cl.innerHTML = ''; pl.innerHTML = '';
+    state.models.forEach(function (m, i) {
+      var sub = (m.targetLengthM ? m.targetLengthM + ' m · ' : '') + (m.glb ? 'GLB ✔' : t('no GLB', 'GLB නැත'));
+      var it = libItemEl('🦕 ' + libStopLabel(m, i), sub);
+      it.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, i); }));
+      cm.appendChild(it.row);
+      if (hasLessonContent(m)) {
+        var lt = libItemEl('📚 ' + libStopLabel(m, i), lessonSub(m));
+        lt.acts.appendChild(libButton('▶ ' + t('Apply to selected', 'තෝරපු stop එකට'), 'ghost', function () { applyLessonToStop(m, i, selectedStop); }));
+        lt.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, i); }));
+        cl.appendChild(lt.row);
+      }
+    });
+    if (!state.models.length) cm.appendChild(libEmptyEl(t('No stops yet — add one on the right.', 'තවම stops නැහැ — දකුණු පැත්තෙන් එකක් එකතු කරන්න.')));
+    if (!cl.children.length) cl.appendChild(libEmptyEl(t('No content yet (description / media).', 'තවම content නැහැ (විස්තරය / හඬ / ඡායාරූපය).')));
+    publishedTours.forEach(function (row) {
+      var models = (row.config && row.config.models) || [];
+      models.forEach(function (m, j) {
+        var src = (row.title || row.id || 'tour') + ' · ' + row.id;
+        var it = libItemEl('🦕 ' + libStopLabel(m, j), src);
+        it.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, null); }));
+        pm.appendChild(it.row);
+        if (hasLessonContent(m)) {
+          var lt = libItemEl('📚 ' + libStopLabel(m, j), src + ' · ' + lessonSub(m));
+          lt.acts.appendChild(libButton('▶ ' + t('Apply to selected', 'තෝරපු stop එකට'), 'ghost', function () { applyLessonToStop(m, null, selectedStop); }));
+          lt.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, null); }));
+          pl.appendChild(lt.row);
+        }
+      });
+    });
+    if (!publishedTours.length) pm.appendChild(libEmptyEl(t('Press the button above to load published tours.', 'ඉහළ button එකෙන් published tours load කරන්න.')));
+    if (!pl.children.length) pl.appendChild(libEmptyEl(t('No published content yet.', 'තවම published content නැහැ.')));
+  }
+  function fetchPublishedTours() {
+    if (!SUPA.url) return Promise.resolve([]);
+    return fetch(SUPA.url + '/rest/v1/tours?select=id,title,config&order=updated_at.desc&limit=20', {
+      headers: authHeaders()
+    }).then(function (r) {
+      if (!r.ok) return [];
+      return r.json();
+    }).then(function (rows) {
+      publishedTours = Array.isArray(rows) ? rows : [];
+      renderLibraryLists();
+      return publishedTours;
+    }).catch(function () {
+      publishedTours = [];
+      renderLibraryLists();
+      return [];
+    });
   }
 
   // ---------- GLB preview ----------
@@ -890,7 +1014,7 @@
       syncTourForm();
       renderStops();
       saveDraft();
-      setStatus('✅ Publish වුණා!\n' + url + '\nQR එක print කරලා තැන් වල තියන්න.', 'ok');
+      setStatus(t('✅ Published!', '✅ Publish වුණා!') + '\n' + url + '\n' + t('Print the QR and place it at the venues.', 'QR එක print කරලා තැන් වල තියන්න.'), 'ok');
       toast('🚀 Publish වුණා — QR එක ලෑස්තියි');
     }).catch(function (err) {
       setStatus('❌ ' + ((err && err.message) || err), 'err');
@@ -928,6 +1052,37 @@
   }
 
   // ---------- boot ----------
+  var LS_LANG = 'tourStudio.lang.v1';
+  function loadLang() {
+    try {
+      var v = localStorage.getItem(LS_LANG);
+      if (v === 'en' || v === 'si') LANG = v;
+    } catch (e) {}
+  }
+  function applyLang(lang) {
+    LANG = lang === 'en' ? 'en' : 'si';
+    try { localStorage.setItem(LS_LANG, LANG); } catch (e) {}
+    if (document.querySelectorAll) {
+      document.querySelectorAll('[data-en]').forEach(function (el) {
+        var txt = LANG === 'en' ? el.getAttribute('data-en') : el.getAttribute('data-si');
+        if (txt == null) return;
+        var done = false;
+        if (el.childNodes) {
+          for (var i = 0; i < el.childNodes.length; i++) {
+            var nd = el.childNodes[i];
+            if (nd.nodeType === 3) { nd.nodeValue = txt; done = true; break; }
+          }
+        }
+        if (!done) el.textContent = txt;
+      });
+      document.querySelectorAll('[data-en-ph]').forEach(function (el) {
+        var ph = LANG === 'en' ? el.getAttribute('data-en-ph') : el.getAttribute('data-si-ph');
+        if (ph != null) el.setAttribute('placeholder', ph);
+      });
+    }
+    var bl = $('btnLang');
+    if (bl) bl.textContent = LANG === 'en' ? '🌐 සිංහල' : '🌐 English';
+  }
   var bootedMain = false;
   function applyAuthVisibility() {
     var loggedIn = !!session;
@@ -949,6 +1104,14 @@
     if (el) { el.textContent = msg; el.className = 'readout' + (cls ? ' ' + cls : ''); }
   }
   function bootStudio() {
+    loadLang();
+    applyLang(LANG);
+    var btnLang = $('btnLang');
+    if (btnLang) btnLang.addEventListener('click', function () {
+      applyLang(LANG === 'en' ? 'si' : 'en');
+      renderStops();
+      renderLibraryLists();
+    });
     session = loadSession();
     applyAuthVisibility();
     var btnIn = $('btnSignIn'), btnOut = $('btnLogout');
@@ -977,6 +1140,26 @@
       signOut();
       applyAuthVisibility();
       setAuthStatus('Logout වුණා — නැවත sign in වෙන්න');
+    });
+    var toolTabs = document.querySelectorAll('.tool-tab');
+    if (toolTabs) toolTabs.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var tab = b.getAttribute('data-tab');
+        toolTabs.forEach(function (x) { x.classList.toggle('active', x === b); });
+        ['tour', 'models', 'lessons'].forEach(function (k) {
+          var pg = $('toolTab' + (k === 'tour' ? 'Tour' : k === 'models' ? 'Models' : 'Lessons'));
+          if (pg) pg.hidden = k !== tab;
+        });
+        if (tab !== 'tour') renderLibraryLists();
+      });
+    });
+    var btnRefreshLib = $('btnRefreshLibrary');
+    if (btnRefreshLib) btnRefreshLib.addEventListener('click', function () {
+      btnRefreshLib.disabled = true;
+      fetchPublishedTours().then(function (rows) {
+        btnRefreshLib.disabled = false;
+        toast('🔄 ' + t('Published tours loaded: ', 'Published tours load වුණා: ') + rows.length);
+      });
     });
     if (session) bootStudioMain();
   }
@@ -1072,6 +1255,18 @@
     storagePath: storagePath,
     getState: function () { return state; },
     publishTour: publishTour,
+    i18n: {
+      applyLang: applyLang,
+      getLang: function () { return LANG; },
+      t: t
+    },
+    library: {
+      cloneStopAsNew: cloneStopAsNew,
+      applyLessonToStop: applyLessonToStop,
+      fetchPublishedTours: fetchPublishedTours,
+      renderLibraryLists: renderLibraryLists,
+      getPublishedTours: function () { return publishedTours; }
+    },
     auth: {
       signIn: signIn, signUp: signUp, signOut: signOut, changePassword: changePassword,
       getSession: getSession,
