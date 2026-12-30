@@ -261,6 +261,10 @@
       body: JSON.stringify({ id: tourId, title: cfg.tour.title || tourId, config: cfg, updated_at: new Date().toISOString() })
     }).then(function (r) {
       if (!r.ok) return r.text().then(function (t) {
+        var low = String(t || '').toLowerCase();
+        if (r.status === 403 || low.indexOf('permission denied') >= 0 || low.indexOf('42501') >= 0) {
+          throw new Error('Tour save failed (403): database permission එක මදි — organizer account එකට save කරන්න අවසරය දීලා නැහැ. නැවත Publish කරන්න (තවමත් හරි නැත්නම් admin ට කියන්න)');
+        }
         throw new Error('Tour save failed (' + r.status + '): ' + t.slice(0, 220));
       });
     });
