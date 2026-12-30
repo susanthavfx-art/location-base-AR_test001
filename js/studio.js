@@ -100,7 +100,7 @@
     return {
       location: { lat: 7.08839, lon: 79.92019 },
       radiusM: 80, yawOffsetDeg: 0, mirror: false, invertPitch: false, smooth: 0.22,
-      tour: { id: 'my-tour', title: 'ඔබේ වීදියේ ඩයිනොසර්', subtitle: '', emoji: '', checkRadiusM: 25, mapImage: '', mapBounds: null, mapOpen: true },
+      tour: { id: 'my-tour', title: 'ඔබේ වීදියේ ඩයිනොසර්', subtitle: '', emoji: '', checkRadiusM: 10, mapImage: '', mapBounds: null, mapOpen: true },
       models: []
     };
   }
@@ -195,7 +195,7 @@
     var tour = {
       id: (cfg.tour && cfg.tour.id) || 'tour',
       title: (cfg.tour && cfg.tour.title) || '',
-      checkRadiusM: (cfg.tour && cfg.tour.checkRadiusM) || 25,
+      checkRadiusM: (cfg.tour && cfg.tour.checkRadiusM) || 10,
       mapImage: resolveMapValue(cfg, mode, opts),
       mapBounds: (cfg.tour && cfg.tour.mapBounds) || null,
       mapOpen: !cfg.tour || cfg.tour.mapOpen !== false
@@ -418,7 +418,7 @@
     $('fTourTitle').value = state.tour.title || '';
     $('fTourSubtitle').value = state.tour.subtitle || '';
     $('fTourEmoji').value = state.tour.emoji || '';
-    $('fCheckRadius').value = state.tour.checkRadiusM || 25;
+    $('fCheckRadius').value = state.tour.checkRadiusM || 10;
     $('fMapOpen').checked = state.tour.mapOpen !== false;
     $('fBaseLat').value = state.location.lat;
     $('fBaseLon').value = state.location.lon;
@@ -444,7 +444,7 @@
     state.tour.title = $('fTourTitle').value;
     state.tour.subtitle = $('fTourSubtitle').value;
     state.tour.emoji = $('fTourEmoji').value;
-    state.tour.checkRadiusM = numOrNull($('fCheckRadius').value) || 25;
+    state.tour.checkRadiusM = numOrNull($('fCheckRadius').value) || 10;
     state.tour.mapOpen = $('fMapOpen').checked;
     var la = numOrNull($('fBaseLat').value), lo = numOrNull($('fBaseLon').value);
     if (la != null && lo != null) state.location = { lat: la, lon: lo };
