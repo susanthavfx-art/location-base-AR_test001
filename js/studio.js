@@ -339,6 +339,29 @@
     return Promise.resolve(session);
   }
   function signOut() { storeSession(null); }
+  function changePassword(newPassword) {
+    if (!session) return Promise.reject(new Error('මුලින්ම login වෙන්න'));
+    if (!newPassword || newPassword.length < 6) return Promise.reject(new Error('Password එක අඩුම අකුරු 6ක් ඕනේ'));
+    return fetch(SUPA.url + '/auth/v1/user', {
+      method: 'PUT',
+      headers: {
+        apikey: SUPA.anonKey,
+        Authorization: 'Bearer ' + session.access_token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ password: newPassword })
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null;
+        try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) {
+          var msg = (j && (j.msg || j.message || j.error_description)) || ('HTTP ' + r.status);
+          throw new Error(translateAuthError(msg, r.status));
+        }
+        return j;
+      });
+    });
+  }
 
   // ---------- UI helpers ----------
   function toast(msg) {
@@ -859,6 +882,8 @@
     var info = $('authUserInfo'), outBtn = $('btnLogout');
     if (info) { info.hidden = !loggedIn; info.textContent = loggedIn ? ('👤 ' + (session.email || 'organizer')) : ''; }
     if (outBtn) outBtn.hidden = !loggedIn;
+    var pwBtn = $('btnChangePw');
+    if (pwBtn) pwBtn.hidden = !loggedIn;
     ['btnNewTour', 'btnImportCfg'].forEach(function (id) {
       var b = $(id);
       if (b) b.hidden = !loggedIn;
@@ -891,6 +916,17 @@
         bootStudioMain();
         toast('🎉 Account එක හැදුණා — tour හදන්න පටන් ගන්න');
       }).catch(function (e) { setAuthStatus((e.needsConfirm ? '📧 ' : '❌ ') + e.message, e.needsConfirm ? '' : 'err'); });
+    });
+    var btnPw = $('btnChangePw');
+    if (btnPw) btnPw.addEventListener('click', function () {
+      var ask = (window.prompt || function () { return null; }).call(window, 'ඔයාගේ අලුත් password එක දාන්න (අඩුම අකුරු 6ක්):');
+      if (ask == null) return;
+      var ask2 = (window.prompt || function () { return null; }).call(window, 'ඒ password එකම ආයෙත් දාන්න (තහවුරු කරන්න):');
+      if (ask2 == null) return;
+      if (ask !== ask2) { toast('❌ Password දෙක සමාන නැහැ'); return; }
+      changePassword(ask).then(function () {
+        toast('✅ Password එක වෙනස් කළා — ඊළඟ පාර මේකෙන් sign in වෙන්න');
+      }).catch(function (e) { toast('❌ ' + e.message); });
     });
     if (btnOut) btnOut.addEventListener('click', function () {
       signOut();
@@ -992,7 +1028,7 @@
     getState: function () { return state; },
     publishTour: publishTour,
     auth: {
-      signIn: signIn, signUp: signUp, signOut: signOut,
+      signIn: signIn, signUp: signUp, signOut: signOut, changePassword: changePassword,
       getSession: getSession,
       setSessionForTest: function (sess) { storeSession(sess); },
       parseJwtExp: parseJwtExp,
