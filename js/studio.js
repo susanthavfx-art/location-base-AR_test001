@@ -112,7 +112,8 @@
       lat: null, lon: null, yawDeg: null,
       glb: '', targetLengthM: 9, maxHeightM: 3.4, glbYawDeg: 90,
       desc: '', image: '', audio: '', voice: '', link: '', linkLabel: '', checkRadiusM: 0,
-      animClip: '', animKeys: null
+      animClip: '', animKeys: null,
+      boardImage: '', boardText: '', boardColor: '#ffd23f', boardWidthM: 4
     };
   }
   function normalizeImported(cfg) {
@@ -142,6 +143,10 @@
       s.checkRadiusM = m.checkRadiusM || 0;
       s.animClip = m.animClip || '';
       s.animKeys = (m.animKeys && Array.isArray(m.animKeys.keys)) ? JSON.parse(JSON.stringify(m.animKeys)) : null;
+      s.boardImage = m.boardImage || '';
+      s.boardText = m.boardText || '';
+      s.boardColor = m.boardColor || '#ffd23f';
+      s.boardWidthM = +m.boardWidthM || 4;
       s.lat = (m.lat != null ? +m.lat : null);
       s.lon = (m.lon != null ? +m.lon : null);
       if (s.lat == null && m.bearingDeg != null && c.location) {
@@ -197,6 +202,11 @@
     if (m.animKeys && Array.isArray(m.animKeys.keys) && m.animKeys.keys.length) {
       try { s.animKeys = JSON.parse(JSON.stringify(m.animKeys)); } catch (e) {}
     }
+    var boardV = resolveAsset(i, 'board', m.boardImage, mode, opts);
+    if (boardV) s.boardImage = boardV;
+    if (m.boardText) s.boardText = m.boardText;
+    if (m.boardColor) s.boardColor = m.boardColor;
+    if (m.boardWidthM) s.boardWidthM = +m.boardWidthM;
     return s;
   }
   function buildConfig(cfg, mode, opts) {
@@ -470,9 +480,10 @@
   }
 
   // ---------- stops editor ----------
-  var NUM_FIELDS = ['lat', 'lon', 'yawDeg', 'targetLengthM', 'maxHeightM', 'glbYawDeg', 'checkRadiusM'];
+  var NUM_FIELDS = ['lat', 'lon', 'yawDeg', 'targetLengthM', 'maxHeightM', 'glbYawDeg', 'checkRadiusM', 'boardWidthM'];
   var FILE_FIELDS = [
     { key: 'glb', labelEn: 'GLB model', labelSi: 'GLB model', accept: '.glb,model/gltf-binary' },
+    { key: 'board', labelEn: 'Board image (PNG/GIF, animated ok)', labelSi: 'බෝඩ් image එක (PNG/GIF, animated පුළුවන්)', accept: 'image/png,image/gif,image/webp,image/apng,image/*' },
     { key: 'image', labelEn: 'Photo', labelSi: 'ඡායාරූපය', accept: 'image/*' },
     { key: 'audio', labelEn: 'Animal sound (mp3)', labelSi: 'සතාගේ හඬ (mp3)', accept: 'audio/*' },
     { key: 'voice', labelEn: 'Narration voice (mp3)', labelSi: 'විස්තර හඬ (mp3)', accept: 'audio/*' }
@@ -511,6 +522,9 @@
         '<label class="wide">' + t('Heading yaw° (compass, empty = auto)', 'හිස දිශාව yaw° (compass, හිස් නම් auto)') +
           '<input type="number" step="any" class="f-yaw" data-field="yawDeg" value="' + (m.yawDeg == null ? '' : m.yawDeg) + '"></label>' +
         filesHtml +
+        '<label>' + t('Board text (no image needed)', 'බෝඩ් text එක (image ඕනේ නැහැ)') + '<input type="text" class="f-boardtext" data-field="boardText" placeholder="Happy New Year · 50% OFF" value="' + esc(m.boardText || '') + '"></label>' +
+        '<label>' + t('Board text color', 'Text පාට') + '<input type="color" class="f-boardcolor" data-field="boardColor" value="' + (m.boardColor || '#ffd23f') + '"></label>' +
+        '<label>' + t('Board width (m)', 'බෝඩ් පළල (m)') + '<input type="number" step="any" min="0.5" class="f-boardwidth" data-field="boardWidthM" value="' + (m.boardWidthM || 4) + '"></label>' +
         '<label>' + t('Length target (m)', 'දිග target (m)') + '<input type="number" step="any" class="f-tlen" data-field="targetLengthM" value="' + (m.targetLengthM || '') + '"></label>' +
         '<label>' + t('Max height (m)', 'උස උපරිම max (m)') + '<input type="number" step="any" class="f-maxh" data-field="maxHeightM" value="' + (m.maxHeightM || '') + '"></label>' +
         '<label>' + t('Rotate GLB head', 'GLB හිස හරවන්න') + '<select class="f-gyaw" data-field="glbYawDeg">' + yawOpts + '</select></label>' +
@@ -595,6 +609,7 @@
         var v = el.value;
         state.models[i][field] = NUM_FIELDS.indexOf(field) >= 0 ? numOrNull(v) : v;
         if (field === 'name' || field === 'title') syncStopTabLabel(i);
+        if (field.indexOf('board') === 0 && !state.models[i].glb && !files[i + ':glb']) loadPreviewForStop(i);
         saveDraft();
       });
       el.addEventListener('change', function () {
@@ -615,7 +630,7 @@
         files[i + ':' + field] = f;
         var lab = card.querySelector('[data-filename="' + field + '"]');
         if (lab) lab.textContent = '📁 ' + f.name;
-        if (field === 'glb') { selectStop(i, false); loadPreviewForStop(i); }
+        if (field === 'glb' || field === 'board') { selectStop(i, false); loadPreviewForStop(i); }
         saveDraft();
       });
     });
@@ -685,7 +700,7 @@
     }
     c.lat = null; c.lon = null; c.yawDeg = null; // GPS තැන අලුත් event එකට හදන්න ඕනේ
     var ni = state.models.length;
-    ['glb', 'image', 'audio', 'voice'].forEach(function (f) {
+    ['glb', 'image', 'audio', 'voice', 'board'].forEach(function (f) {
       if (filesIndex != null && files[filesIndex + ':' + f]) files[ni + ':' + f] = files[filesIndex + ':' + f];
     });
     state.models.push(c);
@@ -758,6 +773,7 @@
     return 'General';
   }
   function modelEmoji(spec) {
+    if (spec && !spec.glb && (spec.boardText || spec.boardImage)) return '🪧';
     var hay = (((spec && spec.title) || '') + ' ' + ((spec && spec.name) || '') + ' ' + ((spec && spec.species) || '')).toLowerCase();
     if (/triceratop/.test(hay)) return '🦏';
     if (/(ankylosaurus|stego|saurus|dino)/.test(hay)) return '🦕';
@@ -825,7 +841,7 @@
     var main = document.createElement('button');
     main.type = 'button'; main.className = 'lib-card-main';
     var thumb = document.createElement('span'); thumb.className = 'lib-thumb';
-    var thumbSrc = spec.image || (libStore.thumbs && (libStore.thumbs[thumbKeyFor(spec, entry.key)] || libStore.thumbs[entry.key])) || '';
+    var thumbSrc = spec.image || spec.boardImage || (libStore.thumbs && (libStore.thumbs[thumbKeyFor(spec, entry.key)] || libStore.thumbs[entry.key])) || '';
     if (thumbSrc) {
       var im = document.createElement('img'); im.src = thumbSrc; im.alt = '';
       thumb.appendChild(im);
@@ -956,7 +972,7 @@
   }
 
   // ---------- GLB preview ----------
-  var pv = { ready: false, renderer: null, scene: null, camera: null, turn: null, mixer: null, yaw: 0, target: null, animG: null, actions: {}, clips: [], curClip: null };
+  var pv = { ready: false, renderer: null, scene: null, camera: null, turn: null, mixer: null, yaw: 0, target: null, animG: null, actions: {}, clips: [], curClip: null, board: null };
   function computeGLBBounds(scene) {
     var total = new THREE.Box3(); var found = false;
     scene.traverse(function (o) {
@@ -1085,6 +1101,9 @@
     });
     pv.renderer.setAnimationLoop(function () {
       if (pv.mixer) pv.mixer.update(0.016);
+      if (pv.board && pv.board.img) {
+        try { drawBoardImageCanvas(pv.board.ctx, pv.board.canvas.width, pv.board.canvas.height, pv.board.img); pv.board.tex.needsUpdate = true; } catch (e) {}
+      }
       if (PVTL.playing) {
         var pvNow = (window.performance && performance.now) ? performance.now() : Date.now();
         var pvDt = Math.min(Math.max((pvNow - (PVTL.lastTs || pvNow)) / 1000, 0), 0.1);
@@ -1101,13 +1120,14 @@
   function loadPreviewForStop(i) {
     var m = state.models[i];
     if (!m) return;
-    loadModelIntoPreview(m, files[i + ':glb'], i, { kind: 'stop', index: i, key: curLibKey(i, m) });
+    loadModelIntoPreview(m, files[i + ':glb'], i, { kind: 'stop', index: i, key: curLibKey(i, m) }, files[i + ':board']);
   }
   function previewLibrarySpec(spec, filesIndex, entryKey) {
     var f = filesIndex != null ? files[filesIndex + ':glb'] : null;
-    loadModelIntoPreview(spec || {}, f, null, entryKey ? { kind: 'lib', key: entryKey } : null);
+    var bf = filesIndex != null ? files[filesIndex + ':board'] : null;
+    loadModelIntoPreview(spec || {}, f, null, entryKey ? { kind: 'lib', key: entryKey } : null, bf);
   }
-  function loadModelIntoPreview(m, f, idxForMsg, target) {
+  function loadModelIntoPreview(m, f, idxForMsg, target, boardFile) {
     if (!initPreview()) return;
     if (!m) return;
     PVTL.target = target || null;
@@ -1118,6 +1138,7 @@
     var url = null, revoke = false;
     if (f) { url = URL.createObjectURL(f); revoke = true; }
     else if (m.glb) url = m.glb;
+    else if (boardFile || m.boardImage || m.boardText) { loadBoardIntoPreview(m, boardFile, thumbKey); return; }
     else {
       pv.actions = {}; pv.clips = []; pv.curClip = null; renderPvClips();
       setPreviewInfo(idxForMsg != null ? ('Stop ' + (idxForMsg + 1) + ': GLB file එකක් තෝරන්න — preview එක මෙතන පේනවා') : t('This model has no GLB file.', 'මේ model එකට GLB file එකක් නැහැ.'));
@@ -1173,7 +1194,7 @@
       pv.camera.position.set(R * 0.85, fitH * 0.75 + 1, R * 1.25);
       pv.camera.lookAt(pv.target);
       pv.turn.rotation.set(0, 0, 0);
-      pv.actions = {}; pv.clips = []; pv.curClip = null;
+      pv.actions = {}; pv.clips = []; pv.curClip = null; pv.board = null;
       if (gltf.animations && gltf.animations.length && THREE.AnimationMixer) {
         pv.mixer = new THREE.AnimationMixer(scene);
         pv.clips = gltf.animations.slice();
@@ -1219,6 +1240,7 @@
     var grid = $('libModelGrid');
     if (grid) for (var k = 0; k < grid.children.length; k++) grid.children[k].classList.remove('active');
     pv.animG = null; pv.actions = {}; pv.clips = []; pv.curClip = null;
+    pv.board = null;
     PVTL.playing = false; PVTL.target = null; PVTL.keys = []; PVTL.time = 0;
     syncTlPlayBtn(); renderPvClips(); renderTlKeys();
     applyTlPose({ x: 0, y: 0, z: 0, rot: 0, scale: 1 });
@@ -1555,6 +1577,79 @@
   }
   function openMapPickerForStop(i) { openMapPicker({ kind: 'stop', index: i }); }
   function openMapPickerForBase() { openMapPicker({ kind: 'base' }); }
+
+  // ---------- image/text boards (animated PNG/GIF or generated text) ----------
+  function drawBoardTextCanvas(ctx, W, H, m) {
+    ctx.clearRect(0, 0, W, H);
+    var text = String((m && m.boardText) || '');
+    if (!text) return;
+    var size = 150;
+    ctx.font = '800 ' + size + 'px Arial, sans-serif';
+    while (ctx.measureText(text).width > W - 40 && size > 24) { size -= 8; ctx.font = '800 ' + size + 'px Arial, sans-serif'; }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(size / 8, 6);
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, W / 2, H / 2);
+    ctx.fillStyle = (m && m.boardColor) || '#ffd23f';
+    ctx.fillText(text, W / 2, H / 2);
+  }
+  function drawBoardImageCanvas(ctx, W, H, img) {
+    if (!img) return;
+    ctx.clearRect(0, 0, W, H);
+    var iw = img.naturalWidth || img.width || W;
+    var ih = img.naturalHeight || img.height || H;
+    if (!iw || !ih) return;
+    var sc = Math.min(W / iw, H / ih);
+    var dw = iw * sc, dh = ih * sc;
+    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+  function loadBoardIntoPreview(m, boardFile, thumbKey) {
+    if (!initPreview()) return;
+    while (pv.turn.children.length) pv.turn.remove(pv.turn.children[0]);
+    pv.mixer = null;
+    pv.animG = null; pv.actions = {}; pv.clips = []; pv.curClip = null; renderPvClips();
+    pv.board = null;
+    var W = 640, H = 320;
+    var canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var tex = new THREE.CanvasTexture(canvas);
+    var bw = Math.max(+m.boardWidthM || 4, 0.5);
+    var bh = bw * H / W;
+    var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), mat);
+    mesh.position.y = bh / 2;
+    var animG = new THREE.Group(); animG.name = 'pvAnimG';
+    animG.add(mesh);
+    pv.animG = animG;
+    pv.turn.add(animG);
+    pv.board = { canvas: canvas, ctx: ctx, tex: tex, img: null, type: 'text' };
+    var url = boardFile ? URL.createObjectURL(boardFile) : (m.boardImage || '');
+    if (url) {
+      var img = new Image();
+      pv.board.img = img; pv.board.type = 'image';
+      img.onload = function () {
+        drawBoardImageCanvas(ctx, W, H, img);
+        tex.needsUpdate = true;
+        if (boardFile) { try { URL.revokeObjectURL(url); } catch (e) {} }
+        capturePreviewThumb(thumbKey);
+      };
+      img.src = url;
+    } else {
+      drawBoardTextCanvas(ctx, W, H, m);
+      tex.needsUpdate = true;
+    }
+    if (pv.disc) { var dr = Math.max(bw * 0.62, bh * 0.9, 1.6); pv.disc.scale.set(dr, 1, dr); }
+    pv.target.set(0, bh / 2, 0);
+    var R = Math.max(bw * 0.85, bh, 2.5);
+    pv.camera.position.set(R * 0.85, bh * 0.75 + 1, R * 1.25);
+    pv.camera.lookAt(pv.target);
+    pv.turn.rotation.set(0, 0, 0);
+    applyTlPose(PVTL.keys.length ? poseAtKeys(PVTL.keys, PVTL.duration, 0) : PVTL.cur);
+    setPreviewInfo('🪧 ' + (m.title || m.name) + '\n' + (m.boardText && !url ? t('Text board', 'Text බෝඩ් එක') : t('Image board', 'Image බෝඩ් එක')) + ' · ' + t('width', 'පළල') + ' ≈ ' + fmt(bw, 1) + ' m · ' + t('height', 'උස') + ' ≈ ' + fmt(bh, 1) + ' m');
+    if (!url) capturePreviewThumb(thumbKey);
+  }
 
   // ---------- Publish ----------
   function showQr(tourId, cfg) {
