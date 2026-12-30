@@ -9,22 +9,26 @@
 // කරන්න පුළුවන්. species: rex | trike | raptor | stego
 // bearingDeg: මූල ස්ථානයේ සිට compass දිශාව (0 = උතුර, 90 = නැගෙනහිර)
 // distanceM : මූල ස්ථානයේ සිට දුර (මීටර්)
+// yawDeg    : (optional) හිස දිශා ගන්න compass දිශාව — නොදුන්නොත්
+//             මූලයේ සිට පැත්තෙන් (profile) පේන සේ තෝරනවා.
+//             මේක එකවරක් lock වෙනවා; ඔබ වටේ ඇවිද්දට මොඩලය
+//             ඔබ දිහා හැරෙන්නේ නැහැ — ඇත්තටම වටේ බලන්න පුළුවන්.
+// ප්‍රමාණයන් ඇත්ත මීටර් වලින්: T-Rex උස ≈ 3.8 m, මනුස්සයා 6ft = 1.83 m
+// (👤 බොත්තමෙන් උස සසඳන්න පුළුවන්).
 // ============================================================
 window.DINO_CONFIG = {
-  // Colombo කොටුව අවට සාමාන්‍ය ලක්ෂ්‍යයක් — තමන්ගේ තැනට මාරු කරන්න
-  // (හෝ calibration panel එකේ "Use my current location" ඔබන්න).
-  location: { lat: 6.9344, lon: 79.8428 },
+  // Yakkaduwa Temple junction, Temple Rd, Ja-Ela
+  location: { lat: 7.08839, lon: 79.92019 },
 
   radiusM: 80,          // මේ දුරින් එහාට ඩයිනොසර් පෙන්වන්නේ නැහැ
   yawOffsetDeg: 0,      // compass දිශාව වැරදි නම් මෙතනින් හදන්න
   mirror: false,        // සමහර Android වල compass අනිත් පැත්තට නම් true
   invertPitch: false,
-  smooth: 0.18,         // GPS smoothing ශක්තිය (වැඩි තරමට ස්ථාවරයි)
+  smooth: 0.22,         // GPS smoothing අධිෂ්ඨානය (accuracy අනුව හැඩගස්සනවා)
 
   models: [
-    { species: 'rex',    name: 'T-Rex',      color: 0x7fb069, bearingDeg: 25,  distanceM: 14 },
-    { species: 'trike',  name: 'Triceratops', color: 0xe0a458, bearingDeg: 95,  distanceM: 22 },
-    { species: 'raptor', name: 'Raptor',     color: 0x5aa9e6, bearingDeg: 200, distanceM: 30 },
-    { species: 'stego',  name: 'Stegosaurus', color: 0xc1666b, bearingDeg: 310, distanceM: 42 }
+    // Temple junction එකේ සිට බටහිරට (278°) මීටර් 14ක් — පාර දිහා බලද්දී
+    // හරියටම ඉදිරියේ පේන තැන. උස ≈ 3.8 m, දිග ≈ 10 m (ඇත්ත T-Rex එකෙක්).
+    { species: 'rex', name: 'T-Rex', color: 0x7fb069, bearingDeg: 278, distanceM: 14, yawDeg: 8 }
   ]
 };

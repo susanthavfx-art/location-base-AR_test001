@@ -87,7 +87,7 @@ html, body {
   display: flex; justify-content: center; gap: 10px;
 }
 #toolbar button {
-  width: 56px; height: 56px; border-radius: 50%;
+  width: min(56px, 13.5vw); height: min(56px, 13.5vw); border-radius: 50%;
   border: 1px solid var(--panel-border); background: var(--panel);
   color: var(--text); font-size: 23px; cursor: pointer;
   backdrop-filter: blur(6px);
