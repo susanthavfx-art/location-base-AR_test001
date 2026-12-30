@@ -44,8 +44,8 @@ window.DINO_CONFIG = {
       yawDeg: 8,
       glb: 'Models/triceratops_-_dinosaur_-_low_poly.glb',
       targetLengthM: 9.0,
-      maxHeightM: 3.8,
-      glbYawDeg: -90   // හිස -Z පැත්තට තියෙන නිසා +X වෙන්න -90° හරවනවා
+      maxHeightM: 3.4,   // bind pose හිස පහත් නිසා animation එකේ peak ~3.8m,
+      glbYawDeg: 90    // හිස +Z පැත්තට තියෙන නිසා +X වෙන්න +90° හරවනවා
     }
   ]
 };

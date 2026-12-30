@@ -252,26 +252,87 @@
     return entry;
   }
 
-  // GLB එක load කරලා ඇත්ත ප්‍රමාණයට (දිග/උස) scale කරලා, පොළොවෙහි තියලා,
+  // Skinned GLB එකේ ඇත්ත (bind pose) world bounds එක CPU එකෙන් හදනවා.
+  // සාමාන්‍ය Box3.setFromObject එක skinned mesh වලට වැරදියි (geometry
+  // local axes ≠ bone space axes) — ඒ නිසා model එකේ scale/තැන වැරදෙනවා.
+  function computeGLBBounds(scene) {
+    var total = new THREE.Box3();
+    var found = false;
+    scene.traverse(function (o) {
+      var attrs = o.geometry && o.geometry.attributes;
+      if (o.isSkinnedMesh && o.skeleton && attrs && attrs.position && attrs.skinIndex && attrs.skinWeight) {
+        o.skeleton.update();
+        var posA = attrs.position.array, idxA = attrs.skinIndex.array, wA = attrs.skinWeight.array;
+        var bindInv = new THREE.Matrix4().copy(o.bindMatrix).invert();
+        var bm = new THREE.Matrix4(), v = new THREE.Vector3(), tmp = new THREE.Vector3(), acc = new THREE.Vector3();
+        var count = attrs.position.count;
+        for (var i = 0; i < count; i++) {
+          v.set(posA[i * 3], posA[i * 3 + 1], posA[i * 3 + 2]);
+          acc.set(0, 0, 0);
+          for (var k = 0; k < 4; k++) {
+            var bi = idxA[i * 4 + k], w = wA[i * 4 + k];
+            if (!w) continue;
+            bm.fromArray(o.skeleton.boneMatrices, bi * 16);
+            tmp.copy(v).applyMatrix4(bm);
+            acc.addScaledVector(tmp, w);
+          }
+          acc.applyMatrix4(bindInv).applyMatrix4(o.matrixWorld);
+          total.expandByPoint(acc);
+          found = true;
+        }
+      } else if (o.isMesh && o.geometry) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        var gb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+        if (!found) total.copy(gb); else total.union(gb);
+        found = true;
+      }
+    });
+    return (found && !total.isEmpty()) ? total : null;
+  }
+
+  // GLB එක load කරලා ඇත්ත ප්‍රමාණයට scale කරලා, පොළොවෙහි තියලා,
   // animations බොත්තම් වලට හදනවා. Load fail නම් procedural fallback එක එහෙමම තියෙනවා.
   function loadGLBModel(spec, model, fallback, entry) {
     if (!THREE.GLTFLoader) return;
     var loader = new THREE.GLTFLoader();
     loader.load(spec.glb, function (gltf) {
       var scene = gltf.scene;
-      scene.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
-      var box = new THREE.Box3().setFromObject(scene);
+      scene.traverse(function (o) {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.frustumCulled = false;   // ★ skinned mesh bounding sphere එක වැරදි නම් මුළු model එකම කැපෙනවා
+          var mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach(function (m) { if (m) m.side = THREE.DoubleSide; });
+        }
+      });
+      scene.updateMatrixWorld(true);
+      // ★ r128 GLTFLoader එක skinned mesh bind කරන්නේ identity matrix එකකින් —
+      //   ඒ නිසා model එක වැරදි scale/rotation එකකින් render වෙනවා.
+      //   ඇත්ත matrixWorld එකෙන් නැවත bind කරනවා (අලුත් three වල හැටි මේකයි).
+      scene.traverse(function (o) {
+        if (o.isSkinnedMesh && o.skeleton) o.bind(o.skeleton, o.matrixWorld);
+      });
+
+      // ඇත්ත bounds එකෙන් scale කරනවා: දිග targetLengthM, උස උපරිම maxHeightM
+      var box = computeGLBBounds(scene) || new THREE.Box3().setFromObject(scene);
       var size = box.getSize(new THREE.Vector3());
       var center = box.getCenter(new THREE.Vector3());
       var len = Math.max(size.x, size.z) || 1;
       var s = spec.targetLengthM ? spec.targetLengthM / len : 1;
       var maxH = spec.maxHeightM || 3.8;
-      if (size.y * s > maxH) s = maxH / size.y;
+      if (size.y * s > maxH) s = maxH / (size.y || 1);
       scene.position.set(-center.x, -box.min.y, -center.z);   // මැද + පොළොවෙහි (y=0)
+
       var wrap = new THREE.Group();
       wrap.add(scene);
       wrap.scale.set(s, s, s);
       wrap.rotation.y = (spec.glbYawDeg || 0) * DEG;
+      model.group.remove(fallback.group);
+      model.group.add(wrap);
+      model.loaded = true;
+      model.height = size.y * s;
+      entry.heightM = model.height;
+      model.radius = Math.max(Math.min(size.x, size.z) * s * 0.6, 1.2);
 
       // පොළොවේ සෙවණැලි කවය + තේරූ වළල්ල (holder එකේ, world මීටර් වලින්)
       var baseR = Math.max(len * s * 0.42, 1.2);
@@ -286,13 +347,6 @@
       ring.position.y = 0.04;
       model.group.add(ring);
       model.glbRing = ring;
-
-      model.group.remove(fallback.group);
-      model.group.add(wrap);
-      model.loaded = true;
-      model.height = size.y * s;
-      entry.heightM = model.height;
-      model.radius = Math.max(Math.min(size.x, size.z) * s * 0.6, 1.2);
 
       var clips = gltf.animations || [];
       if (clips.length && THREE.AnimationMixer) {
