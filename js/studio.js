@@ -715,41 +715,186 @@
   function libEmptyEl(text) {
     var d = document.createElement('div'); d.className = 'lib-empty'; d.textContent = text; return d;
   }
-  function renderLibraryLists() {
-    var cm = $('libCurrentModels'), pm = $('libPublishedModels');
-    var cl = $('libCurrentLessons'), pl = $('libPublishedLessons');
-    if (!cm || !pm || !cl || !pl) return;
-    cm.innerHTML = ''; pm.innerHTML = ''; cl.innerHTML = ''; pl.innerHTML = '';
-    state.models.forEach(function (m, i) {
-      var sub = (m.targetLengthM ? m.targetLengthM + ' m · ' : '') + (m.glb ? 'GLB ✔' : t('no GLB', 'GLB නැත'));
-      var it = libItemEl('🦕 ' + libStopLabel(m, i), sub);
-      it.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, i); }));
-      cm.appendChild(it.row);
-      if (hasLessonContent(m)) {
-        var lt = libItemEl('📚 ' + libStopLabel(m, i), lessonSub(m));
-        lt.acts.appendChild(libButton('▶ ' + t('Apply to selected', 'තෝරපු stop එකට'), 'ghost', function () { applyLessonToStop(m, i, selectedStop); }));
-        lt.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, i); }));
-        cl.appendChild(lt.row);
+  var LS_LIBRARY = 'tourStudio.library.v1';
+  var libStore = { groups: [], assign: {} };
+  var libFilterGroup = 'All';
+  var libPreviewKey = null;
+  function loadLibStore() {
+    try {
+      var raw = localStorage.getItem(LS_LIBRARY);
+      if (!raw) return;
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        libStore.groups = Array.isArray(parsed.groups) ? parsed.groups : [];
+        libStore.assign = parsed.assign || {};
       }
+    } catch (e) {}
+  }
+  function saveLibStore() {
+    try { localStorage.setItem(LS_LIBRARY, JSON.stringify(libStore)); } catch (e) {}
+  }
+  function inferGroup(spec) {
+    var hay = (((spec && spec.title) || '') + ' ' + ((spec && spec.name) || '') + ' ' + ((spec && spec.species) || '')).toLowerCase();
+    if (/(dino|saurus|triceratop|ankylosaurus|gallimimus|raptor|rex|stego|brachio|pteranodon)/.test(hay)) return 'Dinosaurs';
+    if (/(super|hero|spider|batman|superman|wonder|avenger|captain)/.test(hay)) return 'Super Heroes';
+    if (/(commercial|promo|brand|product)/.test(hay) || /(^|\s)ad(\s|$)/.test(hay)) return 'Ads';
+    if (/(lion|tiger|elephant|deer|horse|animal|bird|fish|turtle|monkey|bear|wolf|fox|zebra|giraffe)/.test(hay)) return 'Animals';
+    return 'General';
+  }
+  function modelEmoji(spec) {
+    var hay = (((spec && spec.title) || '') + ' ' + ((spec && spec.name) || '') + ' ' + ((spec && spec.species) || '')).toLowerCase();
+    if (/triceratop/.test(hay)) return '🦏';
+    if (/(ankylosaurus|stego|saurus|dino)/.test(hay)) return '🦕';
+    if (/(raptor|rex|gallimimus|veloci)/.test(hay)) return '🦖';
+    if (/(super|hero|spider|batman|superman|captain|avenger)/.test(hay)) return '🦸';
+    if (/(lion|tiger|elephant|deer|horse|zebra|giraffe|bear|wolf|fox|monkey)/.test(hay)) return '🐾';
+    if (/(commercial|promo|brand|product)/.test(hay)) return '📣';
+    return '🧩';
+  }
+  function libEntries() {
+    var entries = [];
+    var tourId = (state.tour && state.tour.id) || 'tour';
+    state.models.forEach(function (m, i) {
+      entries.push({
+        key: 'cur:' + tourId + ':' + i + ':' + (m.name || i),
+        spec: m, filesIndex: i,
+        source: t('this tour', 'මේ tour එක')
+      });
     });
-    if (!state.models.length) cm.appendChild(libEmptyEl(t('No stops yet — add one on the right.', 'තවම stops නැහැ — දකුණු පැත්තෙන් එකක් එකතු කරන්න.')));
+    publishedTours.forEach(function (row) {
+      var models = (row.config && row.config.models) || [];
+      models.forEach(function (m, j) {
+        entries.push({
+          key: 'pub:' + row.id + ':' + j + ':' + (m.name || j),
+          spec: m, filesIndex: null,
+          source: row.title || row.id
+        });
+      });
+    });
+    return entries;
+  }
+  function entryGroup(entry) {
+    return libStore.assign[entry.key] || inferGroup(entry.spec);
+  }
+  function allGroups(entries) {
+    var out = [];
+    function add(g) { if (g && out.indexOf(g) < 0) out.push(g); }
+    libStore.groups.forEach(add);
+    entries.forEach(function (e) { add(entryGroup(e)); });
+    return out;
+  }
+  function ensureGroup(name) {
+    var g = String(name || '').trim();
+    if (!g) return null;
+    if (libStore.groups.indexOf(g) < 0) { libStore.groups.push(g); saveLibStore(); }
+    return g;
+  }
+  function libCardEl(entry) {
+    var spec = entry.spec || {};
+    var card = document.createElement('div');
+    card.className = 'lib-card' + (entry.key === libPreviewKey ? ' active' : '');
+    var main = document.createElement('button');
+    main.type = 'button'; main.className = 'lib-card-main';
+    var thumb = document.createElement('span'); thumb.className = 'lib-thumb';
+    if (spec.image) {
+      var im = document.createElement('img'); im.src = spec.image; im.alt = '';
+      thumb.appendChild(im);
+    } else {
+      thumb.textContent = modelEmoji(spec);
+    }
+    var nm = document.createElement('span'); nm.className = 'lib-card-name';
+    nm.textContent = libStopLabel(spec, 0);
+    var sb = document.createElement('span'); sb.className = 'lib-card-sub';
+    sb.textContent = 'GLB model · ' + entryGroup(entry) + (entry.source ? ' · ' + entry.source : '');
+    main.appendChild(thumb); main.appendChild(nm); main.appendChild(sb);
+    main.addEventListener('click', function () {
+      libPreviewKey = entry.key;
+      var grid = $('libModelGrid');
+      if (grid) for (var k = 0; k < grid.children.length; k++) grid.children[k].classList.toggle('active', grid.children[k] === card);
+      previewLibrarySpec(spec, entry.filesIndex);
+    });
+    var add = document.createElement('button');
+    add.type = 'button'; add.className = 'lib-card-add'; add.textContent = '+';
+    add.title = t('Add as a new stop (pin GPS after)', 'අලුත් stop එකක් විදිහට එක් කරන්න (පස්සේ GPS දෙන්න)');
+    add.addEventListener('click', function () { cloneStopAsNew(spec, entry.filesIndex); });
+    var sel = document.createElement('select');
+    sel.className = 'lib-card-group';
+    sel.setAttribute('aria-label', t('Group', 'Group එක'));
+    var opts = allGroups(libEntries());
+    var curG = entryGroup(entry);
+    if (opts.indexOf(curG) < 0) opts.push(curG);
+    opts.forEach(function (g) {
+      var o = document.createElement('option');
+      o.value = g; o.textContent = g;
+      if (g === curG) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () {
+      libStore.assign[entry.key] = sel.value;
+      saveLibStore();
+      libFilterGroup = sel.value;
+      renderLibraryLists();
+    });
+    card.appendChild(main); card.appendChild(add); card.appendChild(sel);
+    return card;
+  }
+  function renderLibraryLists() {
+    var grid = $('libModelGrid'), chips = $('libGroupChips');
+    var cl = $('libCurrentLessons'), pl = $('libPublishedLessons');
+    var delBtn = $('btnLibDeleteGroup');
+    if (!grid || !chips || !cl || !pl) return;
+    var entries = libEntries();
+    var groups = allGroups(entries);
+    if (libFilterGroup !== 'All' && groups.indexOf(libFilterGroup) < 0 && libStore.groups.indexOf(libFilterGroup) < 0) libFilterGroup = 'All';
+    chips.innerHTML = '';
+    ['All'].concat(groups).forEach(function (g) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'lib-chip' + (g === libFilterGroup ? ' active' : '');
+      chip.textContent = g;
+      (function (gg) {
+        chip.addEventListener('click', function () { libFilterGroup = gg; renderLibraryLists(); });
+      })(g);
+      chips.appendChild(chip);
+    });
+    var newG = document.createElement('button');
+    newG.type = 'button'; newG.className = 'lib-chip lib-chip-new';
+    newG.textContent = '+ ' + t('New group', 'අලුත් group එක');
+    newG.addEventListener('click', function () {
+      var ask = (window.prompt || function () { return null; }).call(window, t('New group name (e.g. Dinosaurs):', 'අලුත් group එකේ නම (උදා: Dinosaurs):'));
+      if (!ask) return;
+      var g2 = ensureGroup(ask);
+      if (g2) { libFilterGroup = g2; renderLibraryLists(); }
+    });
+    chips.appendChild(newG);
+    if (delBtn) delBtn.hidden = libStore.groups.indexOf(libFilterGroup) < 0;
+    grid.innerHTML = '';
+    var shown = entries.filter(function (e2) {
+      return libFilterGroup === 'All' || entryGroup(e2) === libFilterGroup;
+    });
+    if (!shown.length) grid.appendChild(libEmptyEl(t('No models in this group yet.', 'මේ group එකේ තවම models නැහැ.')));
+    shown.forEach(function (e2) { grid.appendChild(libCardEl(e2)); });
+    // lessons lists (unchanged behaviour)
+    cl.innerHTML = ''; pl.innerHTML = '';
+    state.models.forEach(function (m, i) {
+      if (!hasLessonContent(m)) return;
+      var lt = libItemEl('📚 ' + libStopLabel(m, i), lessonSub(m));
+      lt.acts.appendChild(libButton('▶ ' + t('Apply to selected', 'තෝරපු stop එකට'), 'ghost', function () { applyLessonToStop(m, i, selectedStop); }));
+      lt.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, i); }));
+      cl.appendChild(lt.row);
+    });
     if (!cl.children.length) cl.appendChild(libEmptyEl(t('No content yet (description / media).', 'තවම content නැහැ (විස්තරය / හඬ / ඡායාරූපය).')));
     publishedTours.forEach(function (row) {
       var models = (row.config && row.config.models) || [];
       models.forEach(function (m, j) {
+        if (!hasLessonContent(m)) return;
         var src = (row.title || row.id || 'tour') + ' · ' + row.id;
-        var it = libItemEl('🦕 ' + libStopLabel(m, j), src);
-        it.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, null); }));
-        pm.appendChild(it.row);
-        if (hasLessonContent(m)) {
-          var lt = libItemEl('📚 ' + libStopLabel(m, j), src + ' · ' + lessonSub(m));
-          lt.acts.appendChild(libButton('▶ ' + t('Apply to selected', 'තෝරපු stop එකට'), 'ghost', function () { applyLessonToStop(m, null, selectedStop); }));
-          lt.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, null); }));
-          pl.appendChild(lt.row);
-        }
+        var lt = libItemEl('📚 ' + libStopLabel(m, j), src + ' · ' + lessonSub(m));
+        lt.acts.appendChild(libButton('▶ ' + t('Apply to selected', 'තෝරපු stop එකට'), 'ghost', function () { applyLessonToStop(m, null, selectedStop); }));
+        lt.acts.appendChild(libButton('➕ ' + t('New stop', 'අලුත් stop එක'), 'primary', function () { cloneStopAsNew(m, null); }));
+        pl.appendChild(lt.row);
       });
     });
-    if (!publishedTours.length) pm.appendChild(libEmptyEl(t('Press the button above to load published tours.', 'ඉහළ button එකෙන් published tours load කරන්න.')));
     if (!pl.children.length) pl.appendChild(libEmptyEl(t('No published content yet.', 'තවම published content නැහැ.')));
   }
   function fetchPublishedTours() {
@@ -872,15 +1017,22 @@
     return true;
   }
   function loadPreviewForStop(i) {
-    if (!initPreview()) return;
     var m = state.models[i];
     if (!m) return;
+    loadModelIntoPreview(m, files[i + ':glb'], i);
+  }
+  function previewLibrarySpec(spec, filesIndex) {
+    var f = filesIndex != null ? files[filesIndex + ':glb'] : null;
+    loadModelIntoPreview(spec || {}, f, null);
+  }
+  function loadModelIntoPreview(m, f, idxForMsg) {
+    if (!initPreview()) return;
+    if (!m) return;
     markYawButtons(m.glbYawDeg || 0);
-    var f = files[i + ':glb'];
     var url = null, revoke = false;
     if (f) { url = URL.createObjectURL(f); revoke = true; }
     else if (m.glb) url = m.glb;
-    else { setPreviewInfo('Stop ' + (i + 1) + ': GLB file එකක් තෝරන්න — preview එක මෙතන පේනවා'); return; }
+    else { setPreviewInfo(idxForMsg != null ? ('Stop ' + (idxForMsg + 1) + ': GLB file එකක් තෝරන්න — preview එක මෙතන පේනවා') : t('This model has no GLB file.', 'මේ model එකට GLB file එකක් නැහැ.')); return; }
     while (pv.turn.children.length) pv.turn.remove(pv.turn.children[0]);
     pv.mixer = null;
     new THREE.GLTFLoader().load(url, function (gltf) {
@@ -1106,6 +1258,7 @@
   function bootStudio() {
     loadLang();
     applyLang(LANG);
+    loadLibStore();
     var btnLang = $('btnLang');
     if (btnLang) btnLang.addEventListener('click', function () {
       applyLang(LANG === 'en' ? 'si' : 'en');
@@ -1160,6 +1313,41 @@
         btnRefreshLib.disabled = false;
         toast('🔄 ' + t('Published tours loaded: ', 'Published tours load වුණා: ') + rows.length);
       });
+    });
+    var btnLibUpload = $('btnLibUpload'), libUploadGlb = $('libUploadGlb');
+    if (btnLibUpload && libUploadGlb) btnLibUpload.addEventListener('click', function () { libUploadGlb.click(); });
+    if (libUploadGlb) libUploadGlb.addEventListener('change', function () {
+      var f = libUploadGlb.files && libUploadGlb.files[0];
+      libUploadGlb.value = '';
+      if (!f) return;
+      var ni = cloneStopAsNew(blankStop(state.models.length + 1), null);
+      files[ni + ':glb'] = f;
+      var base = f.name.replace(/\.glb$/i, '').replace(/[^a-zA-Z0-9 _-]/g, ' ').trim();
+      if (base) state.models[ni].name = base;
+      saveDraft(); renderStops(); loadPreviewForStop(ni);
+      var ask = (window.prompt || function () { return null; }).call(window,
+        t('Group for this model (e.g. Dinosaurs):', 'මේ model එකට group එක (උදා: Dinosaurs):'),
+        libFilterGroup !== 'All' ? libFilterGroup : 'Dinosaurs');
+      if (ask) {
+        var g3 = ensureGroup(ask);
+        if (g3) {
+          libStore.assign['cur:' + ((state.tour && state.tour.id) || 'tour') + ':' + ni + ':' + state.models[ni].name] = g3;
+          saveLibStore();
+          libFilterGroup = g3;
+          renderLibraryLists();
+        }
+      }
+    });
+    var btnDelGroup = $('btnLibDeleteGroup');
+    if (btnDelGroup) btnDelGroup.addEventListener('click', function () {
+      var g4 = libFilterGroup;
+      if (!g4 || g4 === 'All') return;
+      libStore.groups = libStore.groups.filter(function (x) { return x !== g4; });
+      Object.keys(libStore.assign).forEach(function (k) { if (libStore.assign[k] === g4) delete libStore.assign[k]; });
+      saveLibStore();
+      libFilterGroup = 'All';
+      renderLibraryLists();
+      toast('🗑 ' + t('Group deleted: ', 'Group එක මකුවුණා: ') + g4);
     });
     if (session) bootStudioMain();
   }
@@ -1265,6 +1453,7 @@
       applyLessonToStop: applyLessonToStop,
       fetchPublishedTours: fetchPublishedTours,
       renderLibraryLists: renderLibraryLists,
+      previewLibrarySpec: previewLibrarySpec,
       getPublishedTours: function () { return publishedTours; }
     },
     auth: {

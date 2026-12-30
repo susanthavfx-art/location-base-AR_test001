@@ -93,12 +93,13 @@
       <p class="hint" data-en="Right-click the area's NW and SE corners in Google Maps and paste the coordinates." data-si="Google Map එකේ ප්‍රදේශයේ උතුරු-බටහිරයි දකුණු-නැගෙනහිරයි කොන් දෙකේ right-click coordinates දාන්න.">Google Map එකේ ප්‍රදේශයේ උතුරු-බටහිරයි දකුණු-නැගෙනහිරයි කොන් දෙකේ right-click coordinates දාන්න.</p>
       </div><!-- /toolTabTour -->
       <div id="toolTabModels" class="tool-tab-page" hidden>
-        <p class="hint" data-en="Reuse a previously made model in a new tour — only the GPS pin changes; size, GLB, description and sound come along." data-si="කලින් හදපු model එකක් අලුත් tour එකට ගන්න — GPS තැන විතරක් අලුතින් දෙන්න වෙනවා, ඉතුරු හැමදේම (ප්‍රමාණය, GLB එක, විස්තරය, හඬ) එහෙමම එනවා.">කලින් හදපු model එකක් අලුත් tour එකට ගන්න — GPS තැන විතරක් අලුතින් දෙන්න වෙනවා, ඉතුරු හැමදේම (ප්‍රමාණය, GLB එක, විස්තරය, හඬ) එහෙමම එනවා.</p>
-        <h3 data-en="Models in this tour" data-si="මේ tour එකේ models">මේ tour එකේ models</h3>
-        <div id="libCurrentModels" class="lib-list"></div>
-        <h3 data-en="From published tours" data-si="Publish කරපු tours වලින්">Publish කරපු tours වලින්</h3>
+        <button id="btnLibUpload" type="button" class="btn publish" data-en="⬆️ Upload a new GLB model" data-si="⬆️ අලුත් GLB model එකක් upload කරන්න">⬆️ අලුත් GLB model එකක් upload කරන්න</button>
+        <input id="libUploadGlb" type="file" accept=".glb,model/gltf-binary" hidden>
+        <p class="hint" data-en="Click a model card to preview it. + adds it as a new stop — then just pin the GPS location." data-si="model card එකක් click කළාම preview එකට එනවා. + ඔබුවාම අලුත් stop එකක් හැදෙනවා — ඊට පස්සේ GPS තැන දෙන්න විතරයි.">model card එකක් click කළාම preview එකට එනවා. + ඔබුවාම අලුත් stop එකක් හැදෙනවා — ඊට පස්සේ GPS තැන දෙන්න විතරයි.</p>
+        <div id="libGroupChips" class="lib-chips"></div>
+        <div class="lib-group-actions"><button id="btnLibDeleteGroup" type="button" class="btn small ghost" hidden>🗑 Group එක මකන්න</button></div>
+        <div id="libModelGrid" class="lib-grid"></div>
         <button id="btnRefreshLibrary" type="button" class="btn small ghost" data-en="🔄 Load models from published tours" data-si="🔄 Published tours වලින් models ගන්න">🔄 Published tours වලින් models ගන්න</button>
-        <div id="libPublishedModels" class="lib-list"></div>
       </div>
       <div id="toolTabLessons" class="tool-tab-page" hidden>
         <p class="hint" data-en="Apply a content set (description + sound + photo + link) to the selected stop, or start a new stop with it." data-si="විස්තරය + හඬ + ඡායාරූපය + link එකතුව (content) තෝරපු stop එකට දාන්න, නැත්නම් අලුත් stop එකක් විදිහට හදන්න.">විස්තරය + හඬ + ඡායාරූපය + link එකතුව (content) තෝරපු stop එකට දාන්න, නැත්නම් අලුත් stop එකක් විදිහට හදන්න.</p>
@@ -176,6 +177,6 @@
   <script src="js/vendor/qrcode.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
-  <script src="js/studio.js?v=20261230-11"></script>
+  <script src="js/studio.js?v=20261230-12"></script>
 </body>
 </html>
