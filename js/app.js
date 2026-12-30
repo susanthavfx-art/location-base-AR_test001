@@ -141,6 +141,7 @@
     CHECK_RADIUS = tourCfg.checkRadiusM || 25;
     visitedIds = new Set(loadVisitedIds());
     mapOpen = tourCfg.mapOpen !== false;
+    if (window.innerWidth && window.innerWidth < 640) mapOpen = false; // phone එකේ map එක වැහුවෙන් පටන් ගන්නවා (🗺️ බොත්තමෙන් අරින්න පුළුවන්)
     modelSpecs = buildModelSpecs(cfg);
   }
   var dinos = [];           // {dino, group, anchor, name, species, color, distance, bearing}
@@ -441,15 +442,22 @@
     var d = (selected >= 0 && selected < dinos.length) ? dinos[selected] : null;
     if (!d || !d.dino.clipNames || !d.dino.clipNames.length) { bar.hidden = true; return; }
     wrap.innerHTML = '';
-    d.dino.clipNames.forEach(function (name) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'anim-btn' + (name === d.dino.activeClip ? ' active' : '');
-      b.textContent = friendlyAnimLabel(name);
-      b.title = name;
-      b.addEventListener('click', function () { d.dino.setAnimation(name); });
-      wrap.appendChild(b);
+    var names = d.dino.clipNames;
+    var curIdx = names.indexOf(d.dino.activeClip);
+    if (curIdx < 0) curIdx = 0;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'anim-btn active';
+    b.textContent = '🎬 ' + friendlyAnimLabel(names[curIdx]) + ' (' + (curIdx + 1) + '/' + names.length + ')';
+    b.title = 'තට්ටු කරන්න — ඊළඟ animation එක play වෙනවා (' + names.join(', ') + ')';
+    b.addEventListener('click', function () {
+      var n2 = d.dino.clipNames;
+      if (!n2.length) return;
+      var c2 = n2.indexOf(d.dino.activeClip);
+      if (c2 < 0) c2 = 0;
+      d.dino.setAnimation(n2[(c2 + 1) % n2.length]); // setAnimation ඇතුලේ refreshAnimBar() තියෙනවා
     });
+    wrap.appendChild(b);
     bar.hidden = false;
   }
 
@@ -1079,16 +1087,24 @@
         vis.className = '';
       }
     }
-    var media = $('focusMedia'), ba = $('btnAudio'), bv = $('btnVoice'), lk = $('focusLink');
-    if (media) media.hidden = !(spec.audio || spec.voice || spec.link);
-    if (ba) ba.hidden = !spec.audio;
-    if (bv) bv.hidden = !spec.voice;
+    var media = $('focusMedia'), ba = $('btnAudio'), bv = $('btnVoice'), lk = $('focusLink'), bi = $('btnImage');
+    if (media) media.hidden = false;
+    if (ba) { ba.hidden = false; ba.disabled = !spec.audio; }
+    if (bv) { bv.hidden = false; bv.disabled = !spec.voice; }
+    if (bi) {
+      bi.hidden = false;
+      bi.disabled = !spec.image;
+      bi.classList.toggle('playing', !!(spec.image && img && !img.hidden));
+    }
     if (lk) {
-      lk.hidden = !spec.link;
+      lk.hidden = false;
+      lk.classList.toggle('disabled', !spec.link);
       if (spec.link) {
         lk.href = spec.link;
         var lab = $('focusLinkLabel');
         if (lab) lab.textContent = spec.linkLabel || 'තව දැනගන්න';
+      } else {
+        lk.removeAttribute('href');
       }
     }
     updateMediaButtons();
@@ -1258,6 +1274,14 @@
     if (btnMapClose) btnMapClose.addEventListener('click', function () { toggleMap(false); });
     var tourChip = $('tourChip');
     if (tourChip) tourChip.addEventListener('click', function () { toggleMap(); });
+    var btnImage = $('btnImage');
+    if (btnImage) btnImage.addEventListener('click', function () {
+      var imgEl = $('focusImg');
+      var d2 = dinos[selected];
+      if (!imgEl || !d2 || !(d2.spec && d2.spec.image)) return;
+      imgEl.hidden = !imgEl.hidden;
+      btnImage.classList.toggle('playing', !imgEl.hidden);
+    });
     var btnAudio = $('btnAudio');
     if (btnAudio) btnAudio.addEventListener('click', function () {
       var d = dinos[selected]; if (d) toggleMedia('audio', d.spec && d.spec.audio);

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#0b1d12">
   <title>ඔබේ වීදියේ ඩයිනොසර් — Location AR</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261230-8">
 </head>
 <body>
   <div id="app">
@@ -40,9 +40,10 @@
       <div id="focusDesc" hidden></div>
       <div id="focusVisited"></div>
       <div id="focusMedia" hidden>
+        <button id="btnImage" class="media-btn" type="button">🖼️ ඡායාරූපය</button>
         <button id="btnAudio" class="media-btn" type="button">🔊 සතාගේ හඬ</button>
         <button id="btnVoice" class="media-btn" type="button">🎙️ විස්තරය අහන්න</button>
-        <a id="focusLink" class="media-btn" href="#" target="_blank" rel="noopener" hidden>🔗 <span id="focusLinkLabel">තව දැනගන්න</span></a>
+        <a id="focusLink" class="media-btn disabled" href="#" target="_blank" rel="noopener">🔗 <span id="focusLinkLabel">තව දැනගන්න</span></a>
       </div>
       <div id="focusHint">ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න</div>
       <div id="animBar" hidden>
@@ -146,6 +147,6 @@
   <script src="js/supabase-config.js"></script>
   <script src="js/tour-remote.js"></script>
   <script src="js/dino.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=20261230-8"></script>
 </body>
 </html>

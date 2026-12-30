@@ -106,6 +106,8 @@ html, body {
 #toolbar button:active { transform: scale(.94); }
 #toolbar button:disabled { opacity: .35; }
 #toolbar button.active { background: var(--accent); color: #231a02; }
+/* Event visitorsලට ඕනේ නැති toolbar බොත්තම් සඟවනවා (handlers/code එක එහෙමම තියෙනවා) */
+#toolbar #btnCamera, #toolbar #btnAdd, #toolbar #btnXR, #toolbar #btnCalibrate { display: none; }
 
 /* ---------- calibration panel ---------- */
 #calPanel {
@@ -279,6 +281,8 @@ html, body {
 .media-btn[hidden] { display: none; }
 .media-btn:active { transform: scale(.95); }
 .media-btn.playing { background: var(--accent); color: #231a02; border-color: transparent; }
+.media-btn:disabled { opacity: .38; }
+.media-btn.disabled { opacity: .38; pointer-events: none; }
 
 #toast {
   position: absolute; z-index: 9; left: 50%; top: calc(150px + var(--safe-top));
@@ -298,3 +302,11 @@ html, body {
 .start-studio { margin-top: 4px; font-size: 13px; }
 .start-studio a { color: var(--accent); font-weight: 700; text-decoration: none; }
 .start-studio a:active { opacity: .7; }
+
+/* ---------- phone එකේ ඉඩ වැඩි කරන්න ---------- */
+@media (max-width: 640px) {
+  #mapPanel { width: min(58vw, 250px); max-height: calc(100% - 305px); }
+  #focusImg { max-height: 24vh; object-fit: cover; }
+  #focusDesc { max-height: 62px; }
+  #focusCard { padding: 8px 12px; }
+}
