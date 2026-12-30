@@ -15,7 +15,7 @@
 //             ඔබ දිහා හැරෙන්නේ නැහැ — ඇත්තටම වටේ බලන්න පුළුවන්.
 //
 // ★ GLB මොඩලය (real model):
-//   glb: 'Models/triceratops.glb' — GLB file එක repo එකේ Models/
+//   glb: 'Models/triceratops_-_dinosaur_-_low_poly.glb' — GLB file එක repo එකේ Models/
 //   folder එකට ඒ නමින්ම upload කරන්න. File එක නැත්නම් / load
 //   fail නම්, species අනුව procedural මොඩලය තාවකාලිකව පෙන්වනවා.
 //   targetLengthM / maxHeightM: ඇත්ත ප්‍රමාණයට auto-scale කරනවා
@@ -42,10 +42,10 @@ window.DINO_CONFIG = {
       bearingDeg: 278,
       distanceM: 14,
       yawDeg: 8,
-      glb: 'Models/triceratops.glb',
+      glb: 'Models/triceratops_-_dinosaur_-_low_poly.glb',
       targetLengthM: 9.0,
       maxHeightM: 3.8,
-      glbYawDeg: 0
+      glbYawDeg: -90   // හිස -Z පැත්තට තියෙන නිසා +X වෙන්න -90° හරවනවා
     }
   ]
 };

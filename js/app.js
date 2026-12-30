@@ -173,15 +173,14 @@
 
   // ---------- මොඩලය හදනයි (GLB හෝ procedural fallback) ----------
   function friendlyAnimLabel(name) {
-    var n = String(name || '').toLowerCase();
-    if (n.indexOf('idle') >= 0 || n.indexOf('rest') >= 0 || n.indexOf('stand') >= 0) return '🧍 Idle';
-    if (n.indexOf('eat') >= 0 || n.indexOf('graze') >= 0 || n.indexOf('feed') >= 0) return '🌿 Eat';
-    if (n.indexOf('roar') >= 0 || n.indexOf('howl') >= 0 || n.indexOf('scream') >= 0 || n.indexOf('attack') >= 0 || n.indexOf('call') >= 0 || n.indexOf('bite') >= 0) return '🦁 Roar';
-    if (n.indexOf('walk') >= 0 || n.indexOf('run') >= 0 || n.indexOf('move') >= 0) return '🚶 Walk';
-    if (n.indexOf('sleep') >= 0) return '💤 Sleep';
-    if (n.indexOf('tail') >= 0) return '🌀 Tail';
-    if (n.indexOf('head') >= 0) return '🫨 Head';
-    return '🎬 ' + name;
+    var clean = String(name || 'clip').split('|').pop().replace(/_/g, ' ').trim() || 'clip';
+    var n = clean.toLowerCase();
+    if (n.indexOf('eat') >= 0 || n.indexOf('graze') >= 0 || n.indexOf('feed') >= 0) return '🌿 ' + clean;
+    if (n.indexOf('roar') >= 0 || n.indexOf('attack') >= 0 || n.indexOf('bite') >= 0 || n.indexOf('call') >= 0) return '🦁 ' + clean;
+    if (n.indexOf('lying') >= 0 || n.indexOf('sleep') >= 0) return '🛌 ' + clean;
+    if (n.indexOf('walk') >= 0) return '🚶 ' + clean;
+    if (n.indexOf('idle') >= 0 || n.indexOf('rest') >= 0 || n.indexOf('stand') >= 0) return '🧍 ' + clean;
+    return '🎬 ' + clean;
   }
 
   function addDino(spec) {
@@ -303,6 +302,19 @@
           model.clipNames.push(nm);
           model.actions[nm] = model.mixer.clipAction(clip);
         });
+        // ප්‍රධාන clips මුලින්: Idle, Eat, Roar, Walk, Lying…
+        var order = ['idle', 'eat', 'roar', 'walk', 'lying'];
+        var scoreOf = function (nm) {
+          var c = String(nm).split('|').pop().toLowerCase();
+          for (var k = 0; k < order.length; k++) {
+            if (c === order[k]) return k;               // හරියටම ගැලපෙන ප්‍රධාන clips මුලින්
+          }
+          for (var k2 = 0; k2 < order.length; k2++) {
+            if (c.indexOf(order[k2]) === 0) return 50 + k2;  // variants (Idle_Left…) ඊට පස්සේ
+          }
+          return 100;
+        };
+        model.clipNames.sort(function (a, b) { return scoreOf(a) - scoreOf(b); });
         var def = model.clipNames[0];
         for (var i = 0; i < model.clipNames.length; i++) {
           if (/idle|rest|stand/i.test(model.clipNames[i])) { def = model.clipNames[i]; break; }
