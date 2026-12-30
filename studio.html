@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f2fa">
   <title>Tour Studio — Event AR හදන්න (Creator)</title>
-  <link rel="stylesheet" href="css/studio.css?v=20261230-13">
+  <link rel="stylesheet" href="css/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/studio.css?v=20261230-14">
 </head>
 <body>
   <header class="studio-head">
@@ -76,6 +77,7 @@
         <label>Longitude <input id="fBaseLon" type="number" step="any"></label>
       </div>
       <button id="btnBaseGps" type="button" class="btn small" data-en="📍 Use my current location" data-si="📍 දැන් ඉන්න තැන ගන්න">📍 දැන් ඉන්න තැන ගන්න</button>
+      <button id="btnBaseMap" type="button" class="btn small ghost" data-en="🗺️ Pick base location on map" data-si="🗺️ Map එකෙන් මූලය තෝරන්න">🗺️ Map එකෙන් මූලය තෝරන්න</button>
       <p class="hint" data-en="Needed when stops are placed by bearing/distance. If every stop has lat/lon, you can leave this as is." data-si="Bearing/distance විදිහෙන් stops දානවා නම් මූලය ඕනේ. හැම stop එකටම lat/lon දෙනවා නම් මූලය දැනටමත් තියෙන එකම තියන්න පුළුවන්.">Bearing/distance විදිහෙන් stops දානවා නම් මූලය ඕනේ. හැම stop එකටම lat/lon දෙනවා නම් මූලය දැනටමත් තියෙන එකම තියන්න පුළුවන්.</p>
 
       <h3 data-en="🗺️ Map" data-si="🗺️ සිතියම">🗺️ සිතියම</h3>
@@ -197,6 +199,32 @@
     <div id="printQrStops"></div>
   </div>
 
+  <!-- map picker modal: street (OSM) / satellite (Esri) / manual fallback -->
+  <div id="mapModal" hidden>
+    <div id="mapModalCard">
+      <div class="map-modal-head">
+        <span id="mapModalTitle" data-en="🗺️ Pick location on map" data-si="🗺️ Map එකෙන් තැන තෝරන්න">🗺️ Map එකෙන් තැන තෝරන්න</span>
+        <button id="btnMapClose" type="button" class="btn small ghost">✖</button>
+      </div>
+      <div class="map-layer-row">
+        <button id="btnMapStreet" type="button" class="btn small">🗺️ Street map</button>
+        <button id="btnMapSat" type="button" class="btn small ghost">🛰️ Satellite</button>
+        <button id="btnMapMyLoc" type="button" class="btn small ghost" data-en="📍 My location" data-si="📍 මගේ තැන">📍 මගේ තැන</button>
+        <span id="mapPickCoords" class="map-coords"></span>
+      </div>
+      <div id="mapPick"></div>
+      <div id="mapFallback" hidden>
+        <p class="hint" data-en="The map couldn't load (offline?) — type the coordinates manually:" data-si="Map එක load වුණේ නැහැ (offline ද?) — අතින් coordinates දාන්න:">Map එක load වුණේ නැහැ (offline ද?) — අතින් coordinates දාන්න:</p>
+        <div class="map-fallback-row">
+          <label>Latitude <input id="mapFbLat" type="number" step="any"></label>
+          <label>Longitude <input id="mapFbLon" type="number" step="any"></label>
+          <button id="btnMapFbUse" type="button" class="btn small primary" data-en="Use these" data-si="මේවා ගන්න">මේවා ගන්න</button>
+        </div>
+      </div>
+      <p class="hint" data-en="Click the map (or drag the pin) — coordinates fill in automatically. No map? Just type Latitude/Longitude in the stop card as before." data-si="Map එක උඩ click කරන්න (හරි pin එක drag කරන්න) — coordinates auto-fill වෙනවා. Map එක නැත්නම් කලින් වගේම stop card එකේ Latitude/Longitude ටයිප් කරන්න.">Map එක උඩ click කරන්න (හරි pin එක drag කරන්න) — coordinates auto-fill වෙනවා. Map එක නැත්නම් කලින් වගේම stop card එකේ Latitude/Longitude ටයිප් කරන්න.</p>
+    </div>
+  </div>
+
   <div id="studioToast" aria-live="polite"></div>
 
   <script src="js/vendor/three.min.js"></script>
@@ -204,6 +232,7 @@
   <script src="js/vendor/qrcode.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
-  <script src="js/studio.js?v=20261230-16"></script>
+  <script src="js/vendor/leaflet/leaflet.js"></script>
+  <script src="js/studio.js?v=20261230-17"></script>
 </body>
 </html>
