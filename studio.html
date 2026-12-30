@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4f2fa">
   <title>Tour Studio — Event AR හදන්න (Creator)</title>
-  <link rel="stylesheet" href="css/studio.css?v=20261230-12">
+  <link rel="stylesheet" href="css/studio.css?v=20261230-13">
 </head>
 <body>
   <header class="studio-head">
@@ -133,6 +133,33 @@
         <button type="button" class="btn small yaw-btn" data-deg="-90">-90°</button>
         <button type="button" class="btn small yaw-btn" data-deg="180">180°</button>
       </div>
+      <div id="pvClipsRow" class="pv-clips-row" hidden>
+        <span data-en="🎬 Animation:" data-si="🎬 Animation එක:">🎬 Animation එක:</span>
+        <span id="pvClips" class="pv-clips"></span>
+      </div>
+      <div id="tlPanel" class="tl-panel">
+        <div class="tl-head">
+          <span class="tl-title" data-en="🎞 Animation timeline" data-si="🎞 Animation timeline එක">🎞 Animation timeline එක</span>
+          <button id="btnTlPlay" type="button" class="btn small ghost" title="Play / Pause">▶</button>
+          <span id="tlTimeLabel" class="tl-time">0.0s / 5s</span>
+          <span class="tl-dur"><span data-en="Duration" data-si="කාලය">කාලය</span> <input id="tlDur" type="number" min="1" max="30" step="0.5" value="5">s</span>
+        </div>
+        <input id="tlScrub" class="tl-scrub" type="range" min="0" max="1000" value="0">
+        <div class="tl-transform">
+          <label>X <input id="tlX" type="range" min="-5" max="5" step="0.1" value="0"> <span id="tlXVal">0</span></label>
+          <label>Y <input id="tlY" type="range" min="0" max="5" step="0.1" value="0"> <span id="tlYVal">0</span></label>
+          <label>Z <input id="tlZ" type="range" min="-5" max="5" step="0.1" value="0"> <span id="tlZVal">0</span></label>
+          <label>⟳ <input id="tlRot" type="range" min="-180" max="180" step="1" value="0"> <span id="tlRotVal">0°</span></label>
+          <label>⤢ <input id="tlScale" type="range" min="0.1" max="3" step="0.05" value="1"> <span id="tlScaleVal">1×</span></label>
+          <button id="btnTlReset" type="button" class="btn small ghost" data-en="⌂ Reset" data-si="⌂ Reset">⌂ Reset</button>
+        </div>
+        <div class="tl-keys-row">
+          <button id="btnTlKey" type="button" class="btn small primary" data-en="➕ Keyframe" data-si="➕ Keyframe එක">➕ Keyframe එක</button>
+          <button id="btnTlClear" type="button" class="btn small ghost" data-en="🗑 Clear keys" data-si="🗑 Keys මකන්න">🗑 Keys මකන්න</button>
+          <span id="tlKeys" class="tl-keys"></span>
+        </div>
+        <p class="hint" data-en="Scrub or press ▶, move / rotate / scale with the sliders, then ➕ Keyframe saves that pose at that time — the timeline loops in AR. The 🎬 buttons pick which GLB clip plays." data-si="Scrub කරන්න නැත්නම් ▶ ඔබන්න, sliders වලින් move / rotate / scale කරන්න, ඊට පස්සේ ➕ Keyframe ඔබුවාම ඒ වෙලාවට ඒ pose එක save වෙනවා — timeline එක AR එකේ loop වෙනවා. 🎬 බොත්තම් වලින් GLB එකේ කොයි clip එකද play වෙන්නේ කියලා තෝරන්න පුළුවන්.">Scrub කරන්න නැත්නම් ▶ ඔබන්න, sliders වලින් move / rotate / scale කරන්න, ඊට පස්සේ ➕ Keyframe ඔබුවාම ඒ වෙලාවට ඒ pose එක save වෙනවා — timeline එක AR එකේ loop වෙනවා. 🎬 බොත්තම් වලින් GLB එකේ කොයි clip එකද play වෙන්නේ කියලා තෝරන්න පුළුවන්.</p>
+      </div>
       <p class="hint" data-en="Drag to rotate the model. Real size auto-fits from targetLength/maxHeight — just like in the player." data-si="Drag කරලා model එක හරවන්න. ඇත්ත ප්‍රමාණය targetLength/maxHeight වලින් auto-fit වෙනවා — player එකෙත් ඒ විදිහමයි.">Drag කරලා model එක හරවන්න. ඇත්ත ප්‍රමාණය targetLength/maxHeight වලින් auto-fit වෙනවා — player එකෙත් ඒ විදිහමයි.</p>
     </section>
 
@@ -177,6 +204,6 @@
   <script src="js/vendor/qrcode.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
-  <script src="js/studio.js?v=20261230-15"></script>
+  <script src="js/studio.js?v=20261230-16"></script>
 </body>
 </html>
