@@ -23,6 +23,20 @@
   var SMOOTH = (cfg.smooth != null ? cfg.smooth : 0.18);
   var LS_LOC = 'dino.location';
   var LS_YAW = 'dino.yawOffset';
+  // ---------- event සංචාරය (tour) සැකසුම් ----------
+  var tourCfg = cfg.tour || {};
+  var TOUR_ID = tourCfg.id || 'default';
+  var LS_VISITED = 'dinoAR.visited.' + TOUR_ID;
+  var CHECK_RADIUS = tourCfg.checkRadiusM || 25;
+  var visitedIds = new Set(loadVisitedIds());
+  var mapBoundsCache = null;    // සිතියම් මායිම් (buildMinimap වලින් හදනවා)
+  var mapOpen = tourCfg.mapOpen !== false;
+  var stopRowEls = [];          // minimap ලිස්ට් එකේ පේළි references
+  var markerEls = [];           // minimap marker references
+  var mediaPlayer = (typeof Audio !== 'undefined') ? new Audio() : null;
+  var mediaKind = null;         // 'audio' | 'voice' | null
+  var mediaUrl = null;          // දැනට පූරණය වෙලා තියෙන හඬ file එක
+  var toastTimer = null;
   var DEG = Math.PI / 180;
   var EARTH_R = 6371000;
 
@@ -85,10 +99,11 @@
     humanRef: null          // {group, update} — lazily හදනවා
   };
 
-  var modelSpecs = (cfg.models || []).map(function (m) {
+  var modelSpecs = (cfg.models || []).map(function (m, idx) {
     return {
       species: m.species || 'rex',
       name: m.name || m.species || 'Dino',
+      title: m.title || null,
       color: m.color == null ? 0x7fb069 : m.color,
       bearingDeg: m.bearingDeg || 0,
       distanceM: m.distanceM == null ? 18 : m.distanceM,
@@ -96,7 +111,16 @@
       glb: m.glb || null,
       targetLengthM: m.targetLengthM || 0,
       maxHeightM: m.maxHeightM || 0,
-      glbYawDeg: m.glbYawDeg || 0
+      glbYawDeg: m.glbYawDeg || 0,
+      // event/tour අතිරේක (config එකේ තිබුණොත් විතරක්)
+      id: m.id || ('stop' + (idx + 1)),
+      desc: m.desc || null,
+      image: m.image || null,
+      audio: m.audio || null,
+      voice: m.voice || null,
+      link: m.link || null,
+      linkLabel: m.linkLabel || null,
+      checkRadiusM: m.checkRadiusM || 0
     };
   });
   var dinos = [];           // {dino, group, anchor, name, species, color, distance, bearing}
@@ -169,6 +193,7 @@
     });
     dinos = [];
     selected = -1;
+    buildMinimap();
   }
 
   // ---------- මොඩලය හදනයි (GLB හෝ procedural fallback) ----------
@@ -238,6 +263,9 @@
       name: spec.name,
       species: spec.species,
       color: spec.color,
+      id: spec.id || ('stop' + (dinos.length + 1)),
+      spec: spec,
+      checkRadiusM: spec.checkRadiusM || 0,
       bearingDeg: spec.bearingDeg,
       distanceM: spec.distanceM,
       faceDeg: faceDeg,
@@ -409,6 +437,7 @@
     if (dinos.length) selected = 0;
     updateFocusCard();
     updateLocReadout();
+    buildMinimap();
   }
 
   function updateDinos(t, dt) {
@@ -698,7 +727,10 @@
   function selectDino(i) {
     if (i < 0 || i >= dinos.length) return;
     selected = i;
+    stopMedia();
     updateFocusCard();
+    refreshMapMarkers();
+    refreshStopListSelection();
   }
 
   function updateFocusCard() {
@@ -708,13 +740,14 @@
       nameEl.innerHTML = 'ඩයිනොසර් තෝරන්න';
       metaEl.textContent = state.baseLoc ? 'ස්ථානය තෝරන්න' : 'GPS එක එනතුරු ඉන්න…';
       hintEl.textContent = '🧭 බොත්තම ඔබලා ස්ථානයක් තෝරන්න';
+      hideFocusExtras();
       return;
     }
     if (selected < 0 || selected >= dinos.length) selected = 0;
     var d = dinos[selected];
     var hex = '#' + ('000000' + d.color.toString(16)).slice(-6);
     nameEl.innerHTML = '<span class="dot" style="background:' + hex + '"></span>' +
-      escapeHtml(d.name) + ' <small>(' + d.species + ')</small>';
+      escapeHtml(displayName(d)) + ' <small>(' + d.species + ')</small>';
     if (!isFinite(d.distance)) {
       metaEl.textContent = 'දුර — · දිශාව —';
     } else {
@@ -726,6 +759,7 @@
         (d.distance > RADIUS_M ? ' · තව මීටර් ' + fmt(d.distance - RADIUS_M, 0) + 'ක් ළඟට එන්න' : '');
     }
     hintEl.textContent = 'ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න';
+    populateFocusExtras(d);
     refreshAnimBar();
   }
 
@@ -733,6 +767,340 @@
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  // ---------- 🎉 Event සංචාරය: ප්‍රගතිය, සිතියම, මාර්ගය ----------
+  function displayName(d) {
+    return (d.spec && d.spec.title) || d.name;
+  }
+  function loadVisitedIds() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(LS_VISITED) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch (e) { return []; }
+  }
+  function saveVisitedIds() {
+    try { localStorage.setItem(LS_VISITED, JSON.stringify(Array.from(visitedIds))); } catch (e) {}
+  }
+  function nextStopIndex() {
+    for (var i = 0; i < dinos.length; i++) {
+      if (!visitedIds.has(dinos[i].id)) return i;
+    }
+    return -1;
+  }
+  function checkVisited() {
+    if (!state.smoothPos) return;
+    dinos.forEach(function (d) {
+      if (visitedIds.has(d.id)) return;
+      var r = d.checkRadiusM || CHECK_RADIUS;
+      if (isFinite(d.distance) && d.distance <= r) {
+        visitedIds.add(d.id);
+        saveVisitedIds();
+        showToast('✅ ' + displayName(d) + ' වෙත පැමිණියා! (නැවතුම් ' + (dinos.indexOf(d) + 1) + '/' + dinos.length + ')');
+        refreshMapMarkers();
+        refreshStopList();
+        updateFocusCard();
+      }
+    });
+  }
+  function showToast(msg) {
+    var el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 3500);
+  }
+
+  // ඊළඟ නැවතුම් chip එක + සිතියමේ ඔබේ තැන: tick කිහිපයකට එකවර
+  var lastChipText = '';
+  function updateTourUI() {
+    checkVisited();
+    var chip = $('tourChip'), chipText = $('tourChipText'), arrow = $('tourArrow');
+    if (chip) {
+      if (!dinos.length) {
+        chip.hidden = true;
+      } else {
+        chip.hidden = false;
+        var done = dinos.filter(function (d) { return visitedIds.has(d.id); }).length;
+        var nx = nextStopIndex();
+        var txt;
+        if (nx < 0) {
+          txt = '🎉 සියලුම නැවතුම් සම්පූර්ණයි!';
+          chip.classList.add('done');
+        } else {
+          chip.classList.remove('done');
+          var nd = dinos[nx];
+          txt = '🧭 නැවතුම් ' + done + '/' + dinos.length + ' · ඊළඟ: ' + (nx + 1) + '. ' +
+            displayName(nd) + (isFinite(nd.distance) ? ' · ' + fmt(nd.distance, 0) + ' m' : '');
+        }
+        if (chipText && txt !== lastChipText) { chipText.textContent = txt; lastChipText = txt; }
+        if (arrow) {
+          var rel = 0;
+          if (nx >= 0 && dinos[nx] && isFinite(dinos[nx].bearing) && state.headingDeg != null) {
+            rel = norm180(dinos[nx].bearing - state.headingDeg);
+          }
+          arrow.style.transform = 'rotate(' + fmt(rel, 0) + 'deg)';
+          arrow.style.visibility = nx < 0 ? 'hidden' : 'visible';
+        }
+      }
+    }
+    var userEl = $('mapUser');
+    if (!userEl) return;
+    if (!state.smoothPos || !mapBoundsCache || !dinos.length) { userEl.hidden = true; return; }
+    userEl.hidden = false;
+    var pp = projectToMap(state.smoothPos.lat, state.smoothPos.lon);
+    userEl.style.left = pp.x + '%';
+    userEl.style.top = pp.y + '%';
+    var cone = $('mapUserCone');
+    if (cone) cone.style.transform = 'rotate(' + fmt(state.headingDeg || 0, 0) + 'deg)';
+    stopRowEls.forEach(function (r, i) {
+      var d = dinos[i];
+      if (r && r.dist && d) {
+        r.dist.textContent = isFinite(d.distance) ? fmt(d.distance, 0) + ' m' : '—';
+      }
+    });
+  }
+
+  // සිතියම් මායිම්: config mapBounds තිබුණොත් ඒක, නැත්නම් stops වලින් auto
+  function computeMapBounds() {
+    var b = tourCfg.mapBounds;
+    if (b && isFinite(b.minLat) && isFinite(b.maxLat) && isFinite(b.minLng) && isFinite(b.maxLng) &&
+        b.maxLat > b.minLat && b.maxLng > b.minLng) {
+      return { minLat: b.minLat, maxLat: b.maxLat, minLng: b.minLng, maxLng: b.maxLng };
+    }
+    var pts = dinos.map(function (d) { return d.anchor; });
+    if (state.baseLoc) pts.push(state.baseLoc);
+    if (!pts.length) return { minLat: 6.99, maxLat: 7.01, minLng: 79.89, maxLng: 79.91 };
+    var minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    pts.forEach(function (pt) {
+      minLat = Math.min(minLat, pt.lat); maxLat = Math.max(maxLat, pt.lat);
+      minLng = Math.min(minLng, pt.lon); maxLng = Math.max(maxLng, pt.lon);
+    });
+    var padLat = Math.max((maxLat - minLat) * 0.25, 0.0012);
+    var padLng = Math.max((maxLng - minLng) * 0.25, 0.0012);
+    return { minLat: minLat - padLat, maxLat: maxLat + padLat, minLng: minLng - padLng, maxLng: maxLng + padLng };
+  }
+  function projectToMap(lat, lon) {
+    var b = mapBoundsCache || computeMapBounds();
+    var x = (lon - b.minLng) / (b.maxLng - b.minLng) * 100;
+    var y = (1 - (lat - b.minLat) / (b.maxLat - b.minLat)) * 100;
+    return { x: clamp(x, 1.5, 98.5), y: clamp(y, 1.5, 98.5) };
+  }
+  function mapPointsAttr(list) {
+    return list.map(function (pt) {
+      var pp = projectToMap(pt.lat, pt.lon);
+      return pp.x.toFixed(1) + ',' + pp.y.toFixed(1);
+    }).join(' ');
+  }
+
+  function buildMinimap() {
+    var panel = $('mapPanel');
+    if (!panel) return;
+    mapBoundsCache = computeMapBounds();
+    var img = $('mapImg');
+    if (img) {
+      var src = tourCfg.mapImage || '';
+      if (src) {
+        if (!img.getAttribute || img.getAttribute('src') !== src) img.src = src;
+        img.hidden = false;
+      } else {
+        img.hidden = true;
+      }
+    }
+    // මාර්ගය: stops අනුපිළිවෙලින් 1-2-3… (කහ තිත් = ඉදිරිය, කොළ = ගිය කොටස)
+    var todo = $('mapPathTodo'), doneL = $('mapPathDone');
+    if (todo) todo.setAttribute('points', dinos.length > 1 ? mapPointsAttr(dinos.map(function (d) { return d.anchor; })) : '');
+    if (doneL) {
+      var donePts = dinos.filter(function (d) { return visitedIds.has(d.id); })
+        .map(function (d) { return d.anchor; });
+      doneL.setAttribute('points', donePts.length > 1 ? mapPointsAttr(donePts) : '');
+    }
+    var wrap = $('mapMarkers');
+    markerEls = [];
+    if (wrap) {
+      wrap.innerHTML = '';
+      dinos.forEach(function (d, i) {
+        var m = document.createElement('button');
+        m.type = 'button';
+        m.className = 'map-marker';
+        var pp = projectToMap(d.anchor.lat, d.anchor.lon);
+        m.style.left = pp.x + '%';
+        m.style.top = pp.y + '%';
+        m.title = displayName(d);
+        (function (idx) {
+          m.addEventListener('click', function () { selectDino(idx); });
+        })(i);
+        wrap.appendChild(m);
+        markerEls.push(m);
+      });
+    }
+    refreshMapMarkers();
+    refreshStopList();
+    applyMapVisibility();
+  }
+
+  function refreshMapMarkers() {
+    var nx = nextStopIndex();
+    markerEls.forEach(function (m, i) {
+      var d = dinos[i];
+      if (!d) return;
+      var done = visitedIds.has(d.id);
+      m.textContent = done ? '✓' : String(i + 1);
+      m.className = 'map-marker' +
+        (done ? ' done' : '') +
+        (i === nx ? ' next' : '') +
+        (i === selected ? ' selected' : '');
+    });
+  }
+
+  function refreshStopList() {
+    var list = $('stopList');
+    stopRowEls = [];
+    if (!list) return;
+    list.innerHTML = '';
+    if (!dinos.length) {
+      var e = document.createElement('div');
+      e.className = 'stop-empty';
+      e.textContent = 'ස්ථානයක් තෝරනකම් සිතියම හිස්…';
+      list.appendChild(e);
+      return;
+    }
+    dinos.forEach(function (d, i) {
+      var row = document.createElement('div');
+      row.className = 'stop-row';
+      var no = document.createElement('span'); no.className = 'stop-no';
+      var nm = document.createElement('span'); nm.className = 'stop-name'; nm.textContent = displayName(d);
+      var dist = document.createElement('span'); dist.className = 'stop-dist'; dist.textContent = '—';
+      var chk = document.createElement('span'); chk.className = 'stop-check';
+      row.appendChild(no); row.appendChild(nm); row.appendChild(dist); row.appendChild(chk);
+      (function (idx) {
+        row.addEventListener('click', function () { selectDino(idx); });
+      })(i);
+      list.appendChild(row);
+      stopRowEls.push({ row: row, no: no, dist: dist, chk: chk });
+    });
+    refreshStopListSelection();
+  }
+
+  function refreshStopListSelection() {
+    var nx = nextStopIndex();
+    stopRowEls.forEach(function (r, i) {
+      var d = dinos[i];
+      if (!d) return;
+      var done = visitedIds.has(d.id);
+      r.no.textContent = done ? '✓' : String(i + 1);
+      r.chk.textContent = i === nx ? '➤' : (done ? '✅' : '');
+      r.row.className = 'stop-row' +
+        (done ? ' done' : '') +
+        (i === nx ? ' next' : '') +
+        (i === selected ? ' selected' : '');
+    });
+  }
+
+  function applyMapVisibility() {
+    var panel = $('mapPanel'), btn = $('btnMap');
+    if (panel) panel.hidden = !mapOpen;
+    if (btn) btn.classList.toggle('active', mapOpen);
+  }
+  function toggleMap(force) {
+    mapOpen = (force == null) ? !mapOpen : !!force;
+    applyMapVisibility();
+    if (mapOpen) buildMinimap();
+  }
+
+  function applyTourTitles() {
+    if (tourCfg.title) {
+      var t = $('startTitle'); if (t) t.textContent = tourCfg.title;
+      var hud = document.querySelector ? document.querySelector('.hud-title') : null;
+      if (hud) hud.textContent = '🦖 ' + tourCfg.title;
+    }
+    if (tourCfg.subtitle) {
+      var s2 = $('startSub'); if (s2) s2.textContent = tourCfg.subtitle;
+    }
+    if (tourCfg.emoji) {
+      var e2 = $('startEmoji'); if (e2) e2.textContent = tourCfg.emoji;
+    }
+  }
+
+  // ---------- focus card අතිරේක: ඡායාරූපය / විස්තරය / හඬ / link ----------
+  function hideFocusExtras() {
+    var img = $('focusImg'), desc = $('focusDesc'), media = $('focusMedia'), vis = $('focusVisited');
+    if (img) img.hidden = true;
+    if (desc) desc.hidden = true;
+    if (media) media.hidden = true;
+    if (vis) vis.textContent = '';
+  }
+  function populateFocusExtras(d) {
+    var spec = d.spec || {};
+    var img = $('focusImg');
+    if (img) {
+      if (spec.image) {
+        if (!img.getAttribute || img.getAttribute('src') !== spec.image) img.src = spec.image;
+        img.hidden = false;
+      } else img.hidden = true;
+    }
+    var desc = $('focusDesc');
+    if (desc) {
+      if (spec.desc) { desc.textContent = spec.desc; desc.hidden = false; }
+      else desc.hidden = true;
+    }
+    var vis = $('focusVisited');
+    if (vis) {
+      var idx = dinos.indexOf(d);
+      if (visitedIds.has(d.id)) {
+        vis.textContent = '✅ නැවතුම් අංක ' + (idx + 1) + ' සම්පූර්ණයි';
+        vis.className = 'done';
+      } else {
+        vis.textContent = '📍 නැවතුම් අංක ' + (idx + 1) + ' — තවම සාදා නැහැ';
+        vis.className = '';
+      }
+    }
+    var media = $('focusMedia'), ba = $('btnAudio'), bv = $('btnVoice'), lk = $('focusLink');
+    if (media) media.hidden = !(spec.audio || spec.voice || spec.link);
+    if (ba) ba.hidden = !spec.audio;
+    if (bv) bv.hidden = !spec.voice;
+    if (lk) {
+      lk.hidden = !spec.link;
+      if (spec.link) {
+        lk.href = spec.link;
+        var lab = $('focusLinkLabel');
+        if (lab) lab.textContent = spec.linkLabel || 'තව දැනගන්න';
+      }
+    }
+    updateMediaButtons();
+  }
+
+  function updateMediaButtons() {
+    var ba = $('btnAudio'), bv = $('btnVoice');
+    var playing = !!(mediaPlayer && !mediaPlayer.paused && mediaKind);
+    if (ba) {
+      var isA = playing && mediaKind === 'audio';
+      ba.textContent = isA ? '⏸️ හඬ නවත්වන්න' : '🔊 සතාගේ හඬ';
+      ba.classList.toggle('playing', isA);
+    }
+    if (bv) {
+      var isV = playing && mediaKind === 'voice';
+      bv.textContent = isV ? '⏸️ නවත්වන්න' : '🎙️ විස්තරය අහන්න';
+      bv.classList.toggle('playing', isV);
+    }
+  }
+  function stopMedia() {
+    if (mediaPlayer) { try { mediaPlayer.pause(); } catch (e) {} }
+    mediaKind = null;
+    updateMediaButtons();
+  }
+  function toggleMedia(kind, url) {
+    if (!mediaPlayer || !url) return;
+    if (mediaKind === kind && !mediaPlayer.paused) {
+      mediaPlayer.pause();
+      return;
+    }
+    if (mediaUrl !== url) { mediaPlayer.src = url; mediaUrl = url; }
+    mediaKind = kind;
+    var pr = mediaPlayer.play();
+    if (pr && pr.catch) pr.catch(function () {});
+    updateMediaButtons();
   }
 
   // compass ඩයල් එක (strip එක)
@@ -861,6 +1229,35 @@
       btnHuman.classList.toggle('active', state.showHuman);
       if (state.showHuman) ensureHumanRef();
     });
+    var btnMap = $('btnMap');
+    if (btnMap) btnMap.addEventListener('click', function () { toggleMap(); });
+    var btnMapClose = $('btnMapClose');
+    if (btnMapClose) btnMapClose.addEventListener('click', function () { toggleMap(false); });
+    var tourChip = $('tourChip');
+    if (tourChip) tourChip.addEventListener('click', function () { toggleMap(); });
+    var btnAudio = $('btnAudio');
+    if (btnAudio) btnAudio.addEventListener('click', function () {
+      var d = dinos[selected]; if (d) toggleMedia('audio', d.spec && d.spec.audio);
+    });
+    var btnVoice = $('btnVoice');
+    if (btnVoice) btnVoice.addEventListener('click', function () {
+      var d = dinos[selected]; if (d) toggleMedia('voice', d.spec && d.spec.voice);
+    });
+    if (mediaPlayer) {
+      mediaPlayer.addEventListener('ended', updateMediaButtons);
+      mediaPlayer.addEventListener('pause', updateMediaButtons);
+      mediaPlayer.addEventListener('play', updateMediaButtons);
+    }
+    var btnResetTour = $('btnResetTour');
+    if (btnResetTour) btnResetTour.addEventListener('click', function () {
+      visitedIds.clear();
+      saveVisitedIds();
+      stopMedia();
+      refreshMapMarkers();
+      refreshStopList();
+      updateFocusCard();
+      showToast('🔄 සංචාරක ප්‍රගතිය reset කළා');
+    });
     $('btnXR').addEventListener('click', startXR);
     $('btnCalibrate').addEventListener('click', function () {
       $('calPanel').hidden = !$('calPanel').hidden;
@@ -967,7 +1364,7 @@
     updateCamera(dt);
     updateDinos(t, dt);
     frame++;
-    if (frame % 6 === 0) { updateFocusCard(); updateCompass(); }
+    if (frame % 6 === 0) { updateFocusCard(); updateCompass(); updateTourUI(); }
     if (frame % 30 === 0) updateLocReadout();
     renderer.render(scene, camera);
   }
@@ -976,6 +1373,9 @@
   initBase();
   setupXRButton();
   updateLocBadges();
+  applyTourTitles();
+  applyMapVisibility();
+  buildMinimap();
   renderer.setAnimationLoop(tick);
 
   // පරීක්ෂා කිරීම් / debug සඳහා
@@ -996,6 +1396,17 @@
     selectDino: selectDino,
     walkTest: walkTest,
     onGpsOk: onGpsOk,
-    onOrientation: onOrientation
+    onOrientation: onOrientation,
+    tourState: function () {
+      return {
+        visited: Array.from(visitedIds),
+        nextStop: nextStopIndex(),
+        mapOpen: mapOpen,
+        mapBounds: mapBoundsCache,
+        mediaKind: mediaKind
+      };
+    },
+    toggleMap: toggleMap,
+    buildMinimap: buildMinimap
   };
 })();

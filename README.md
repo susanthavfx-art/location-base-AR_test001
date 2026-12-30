@@ -91,6 +91,73 @@ Raptor ≈ 1.7 m. පාද පොළොවෙහි (y=0)ම තියෙනව
 App එක ඇතුළෙත් **➕** බොත්තම ඔබලා දැන ඉන්න තැනින් අලුත් ඩයිනොසර්
 කෙනෙක් එකතු කරන්න පුළුවන්.
 
+## 🎉 Event එකකට සකසන ආකාරය (Tour mode)
+
+මේ app එක ඕනෑම event එකකට හදන්න පුළුවන් විදිහට තියෙන්නේ — code වලට
+අත තියන්නේ නැතුව, **`js/config.js`** එක විතරක් හදලා අලුත් event එකක්
+publish කරන්න පුළුවන්.
+
+### 1. Stops එකතු කරන්න
+
+`models` list එකේ **එක් ඇතුළත් කිරීම = එක stop එකක්**. අනුපිළිවෙලින්
+1, 2, 3… කියලා සිතියමේ marker වල, මාර්ගයේ, ලිස්ට් එකේ පේනවා:
+
+```js
+{
+  species: 'trike', name: 'Triceratops',
+  bearingDeg: 278, distanceM: 14,       // මූලයේ සිට දිශාව (°)යි දුරයි (m)
+  yawDeg: 8,                            // හිස දිශාව (optional)
+  glb: 'Models/triceratop.glb',         // real මොඩලය — Models/ එකට දාන්න
+  targetLengthM: 9.0, maxHeightM: 3.4, glbYawDeg: 90,
+  title: 'Triceratops',                 // කාඩ් එකේ පෙන්වන නම
+  desc: 'මූණේ අං තුනක් ඇති…',            // විස්තර පෙළ
+  image: 'Media/triceratop.jpg',        // ඡායාරූපය
+  audio: 'Media/triceratop-call.mp3',   // 🔊 සතාගේ හඬ
+  voice: 'Media/triceratop-voice.mp3',  // 🎙️ විස්තර හඬ
+  link: 'https://…', linkLabel: 'වැඩි විස්තර'  // 🔗 පිටත link එක
+}
+```
+
+> හැම stop එකම මූලයේ සිට bearing/distance එකෙන් දානවා. තැන් කිහිපයකට
+> යන සංචාරයක් නම් ඒ තැන්වලට ගැලපෙන විදිහට අංක දාන්න.
+
+### 2. Files දාන්න
+
+- **GLB මොඩල** → `Models/` folder එක. Animations තියෙනවා නම් 🎬
+  බොත්තම් වලින් තේරන්න පුළුවන්.
+- **ඡායාරූප / හඬ (MP3) / සිතියම් රූපය** → `Media/` folder එක.
+
+### 3. සිතියමයි මාර්ගයයි
+
+`tour` block එකේ:
+
+- `mapImage: 'Media/map.jpg'` — පැත්තේ සිතියමට දාන රූපය. හිස් නම්
+  stops වලින් auto හැදෙන grid සිතියමක් පේනවා.
+- `mapBounds: { minLat, maxLat, minLng, maxLng }` — රූපය නියෝජනය කරන
+  ප්‍රදේශයේ GPS මායිම්. මේකෙන් තමයි හැම stop marker එකමයි ඔබේ තැනයි
+  (🔵 තිත) රූපය උඩ හරියටම වැටෙන්නේ. `null` නම් stops වලින් auto-fit.
+- 🗺️ බොත්තමෙන් සිතියම on/off කරන්න පුළුවන්. Marker එකක් හෝ ලිස්ට්
+  පේළියක් tap කළාම ඒ stop එක තේරෙනවා.
+
+Google Map එකෙන් මායිම් හදන්න: ප්‍රදේශය zoom කරලා, screen එකේ
+උතුරු-බටහිරයි දකුණු-නැගෙනහිරයි කොන් දෙකේ coordinates (right-click →
+coordinates) අරගෙන min/max දාන්න.
+
+### 4. ප්‍රගතිය (1 → 2 → 3…)
+
+පරිශීලකයා stop එකකට `checkRadiusM` (default 25 m) ඇතුළට ආවම ඒක
+"සම්පූර්ණයි" ✅ වෙනවා, toast එකක් පේනවා, ඊළඟ stop එක ඉහළ chip එකේ
+දුරයි දිශා arrow එකයි එක්ක පේනවා. හැමදේම සම්පූර්ණ වුණාම 🎉 පේනවා.
+
+ප්‍රගතිය දුරකථනයේම මතක තියාගන්නවා (`tour.id` key එකෙන්). 🧭 panel
+එකේ **"සංචාරක ප්‍රගතිය reset කරන්න"** බොත්තමෙන් නැවත පටන් ගන්න පුළුවන්.
+
+### 5. Publish කරන්න
+
+වෙනස්කම් commit කරලා `main` එකට merge කරන්න — GitHub Pages එකෙන්
+ස්වයංවම live වෙනවා. අලුත් event එකට **අලුත් `tour.id` එකක්** දෙන්න,
+එතකොට පැරණි ප්‍රගතිය අලුත් event එකට මිශ්‍ර වෙන්නේ නැහැ.
+
 ## දුරකථනයේ පරීක්ෂා කිරීම
 
 GPS සහ කැමරාව වැඩ කරන්න **HTTPS** අනිවාර්යයි (හෝ localhost).
@@ -123,6 +190,7 @@ css/style.css       — screen layout එක, mobile safe-area
 js/config.js        — ස්ථානය, models, සැකසුම්
 js/dino.js          — procedural ඩයිනොසර් මොඩල් 4ක් + 6ft මනුස්ස reference එක
 Models/triceratop.glb — real GLB මොඩලය (animations එක්ක)
+Media/                  — ඡායාරූප, හඬ, සිතියම් රූප (event එකේ stops වලට)
 js/app.js           — GPS, compass, anchoring ගණනයන් සියල්ල
 js/vendor/three.min.js — Three.js r128
 js/vendor/GLTFLoader.js — GLB loader එක
