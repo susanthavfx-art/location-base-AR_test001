@@ -21,6 +21,7 @@
         <span id="gpsBadge" class="badge">📍 GPS…</span>
         <span id="locBadge" class="badge">🧭 location: config</span>
       </div>
+      <button id="tourChip" type="button" hidden><span id="tourArrow">↑</span> <span id="tourChipText">🧭 නැවතුම්</span></button>
       <!-- compass -->
       <div id="compass" aria-hidden="true">
         <div id="compassDial">
@@ -33,8 +34,16 @@
 
     <!-- තේරූ ඩයිනොසර් තොරතුරු -->
     <div id="focusCard">
+      <img id="focusImg" alt="" hidden>
       <div id="focusName">ඩයිනොසර් තෝරන්න</div>
       <div id="focusMeta">දුර — · දිශාව — ·</div>
+      <div id="focusDesc" hidden></div>
+      <div id="focusVisited"></div>
+      <div id="focusMedia" hidden>
+        <button id="btnAudio" class="media-btn" type="button">🔊 සතාගේ හඬ</button>
+        <button id="btnVoice" class="media-btn" type="button">🎙️ විස්තරය අහන්න</button>
+        <a id="focusLink" class="media-btn" href="#" target="_blank" rel="noopener" hidden>🔗 <span id="focusLinkLabel">තව දැනගන්න</span></a>
+      </div>
       <div id="focusHint">ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න</div>
       <div id="animBar" hidden>
         <div id="animTitle">🎬 Animation:</div>
@@ -49,8 +58,32 @@
       <button id="btnAdd" title="දැන ඉන්න තැනින් ඩයිනොසර් එකක් එකතු කරන්න">➕</button>
       <button id="btnHuman" title="6ft (1.83 m) මනුස්සයා — උස සසඳන්න">👤</button>
       <button id="btnXR" title="WebXR immersive-ar">🥽 AR</button>
+      <button id="btnMap" title="සිතියම ඔන්/ඕෆ්">🗺️</button>
       <button id="btnCalibrate" title="ස්ථානය සැකසීම">🧭</button>
     </nav>
+
+    <!-- සංචාරක සිතියම (stops + මාර්ගය + ඔබේ තැන) -->
+    <section id="mapPanel" hidden>
+      <div class="map-head">
+        <span id="mapTitle">🗺️ නැවතුම් සිතියම</span>
+        <button id="btnMapClose" type="button" aria-label="වසන්න">✕</button>
+      </div>
+      <div id="mapBody">
+        <img id="mapImg" alt="" hidden>
+        <svg id="mapPathSvg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline id="mapPathTodo" vector-effect="non-scaling-stroke"></polyline>
+          <polyline id="mapPathDone" vector-effect="non-scaling-stroke"></polyline>
+        </svg>
+        <div id="mapMarkers"></div>
+        <div id="mapUser" hidden>
+          <div id="mapUserCone"></div>
+          <div id="mapUserDot"></div>
+        </div>
+      </div>
+      <div id="stopList"></div>
+    </section>
+
+    <div id="toast" aria-live="polite"></div>
 
     <!-- ස්ථාන සැකසුම් panel එක (location key) -->
     <section id="calPanel" hidden>
@@ -64,6 +97,7 @@
         <button id="btnUseMine">📍 Use my current location</button>
         <button id="btnUseConfig">🗺️ Use config location</button>
         <button id="btnClearLoc">🧹 Clear saved location</button>
+        <button id="btnResetTour">🔄 සංචාරක ප්‍රගතිය reset කරන්න</button>
       </div>
       <div id="locReadout" class="readout">ස්ථානයක් තවම තෝරා නැහැ</div>
       <p class="hint">
@@ -90,9 +124,9 @@
     <!-- ආරම්භක කාඩ්පත -->
     <section id="startCard">
       <div class="start-inner">
-        <div class="start-dino">🦖</div>
-        <h1>ඔබේ වීදියේ ඩයිනොසර්</h1>
-        <p>
+        <div class="start-dino" id="startEmoji">🦖</div>
+        <h1 id="startTitle">ඔබේ වීදියේ ඩයිනොසර්</h1>
+        <p id="startSub">
           කැමරාව ඇරලා, ඔබ කැමති තැනක් තෝරන්න — ඩයිනොසර්වන් ඒ තැනටම
           අලවනවා. ඔබ ගියාට, හැරුණාට ඒවා හෙල්ලෙන්නේ නැහැ.
         </p>
