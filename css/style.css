@@ -1,0 +1,160 @@
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --panel: rgba(8, 26, 15, .88);
+  --panel-border: rgba(255, 255, 255, .16);
+  --accent: #ffc857;
+  --accent2: #7fb069;
+  --text: #f2f7ee;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0; padding: 0; height: 100%; overflow: hidden;
+  background: #0b1d12; color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+
+#app { position: fixed; inset: 0; overflow: hidden; }
+
+#cam {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; background: #123; z-index: 0;
+}
+#gl { position: absolute; inset: 0; z-index: 1; }
+#gl canvas { display: block; }
+
+/* ---------- HUD ---------- */
+#hud {
+  position: absolute; z-index: 5; left: 0; right: 0; top: 0;
+  padding: calc(10px + var(--safe-top)) 14px 8px;
+  pointer-events: none;
+  background: linear-gradient(rgba(4, 18, 9, .55), rgba(4, 18, 9, 0));
+}
+.hud-title { font-weight: 800; font-size: 18px; text-shadow: 0 2px 8px #000; }
+.hud-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.badge {
+  font-size: 12px; font-weight: 600;
+  background: rgba(0, 0, 0, .55); border: 1px solid var(--panel-border);
+  border-radius: 999px; padding: 4px 10px;
+}
+.badge.ok { background: rgba(60, 140, 60, .75); }
+.badge.warn { background: rgba(190, 120, 20, .85); }
+
+/* compass */
+#compass {
+  position: relative; width: 150px; height: 34px; margin: 8px 0 2px;
+  overflow: hidden; border-radius: 17px;
+  background: rgba(0, 0, 0, .5); border: 1px solid var(--panel-border);
+}
+#compassDial {
+  position: absolute; top: 0; left: 75px; width: 0; height: 34px;
+  transform-origin: 0 0;
+}
+#compassDial .card {
+  position: absolute; top: 50%; transform: translate(-50%, -50%);
+  font-size: 13px; font-weight: 800; text-shadow: 0 1px 4px #000;
+}
+#compassDial .n { color: #ff8a8a; }
+#compassNeedle {
+  position: absolute; left: 50%; top: 2px; width: 2px; height: 10px;
+  background: var(--accent); transform: translateX(-50%);
+  box-shadow: 0 0 6px var(--accent);
+}
+
+/* ---------- focus card ---------- */
+#focusCard {
+  position: absolute; z-index: 5; left: 12px; right: 12px;
+  bottom: calc(84px + var(--safe-bottom));
+  background: var(--panel); border: 1px solid var(--panel-border);
+  border-radius: 16px; padding: 10px 14px; pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+#focusName { font-size: 19px; font-weight: 800; }
+#focusName .dot {
+  display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+  margin-right: 8px; vertical-align: -1px; border: 2px solid #fff3;
+}
+#focusMeta { font-size: 14px; opacity: .92; margin-top: 2px; }
+#focusHint { font-size: 12px; opacity: .65; margin-top: 4px; }
+
+/* ---------- toolbar ---------- */
+#toolbar {
+  position: absolute; z-index: 6; left: 0; right: 0;
+  bottom: calc(12px + var(--safe-bottom));
+  display: flex; justify-content: center; gap: 10px;
+}
+#toolbar button {
+  width: 56px; height: 56px; border-radius: 50%;
+  border: 1px solid var(--panel-border); background: var(--panel);
+  color: var(--text); font-size: 23px; cursor: pointer;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+}
+#toolbar button:active { transform: scale(.94); }
+#toolbar button:disabled { opacity: .35; }
+#toolbar button.active { background: var(--accent); color: #231a02; }
+
+/* ---------- calibration panel ---------- */
+#calPanel {
+  position: absolute; z-index: 8; left: 12px; right: 12px;
+  top: calc(14px + var(--safe-top)); max-height: calc(100% - 40px);
+  overflow-y: auto; background: var(--panel);
+  border: 1px solid var(--panel-border); border-radius: 20px;
+  padding: 16px 16px 12px; backdrop-filter: blur(10px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .6);
+}
+#calPanel h2 { margin: 0 0 6px; font-size: 19px; }
+#calPanel h3 { margin: 16px 0 6px; font-size: 15px; }
+#calPanel .hint { font-size: 13px; line-height: 1.45; opacity: .8; margin: 4px 0 10px; }
+#calPanel button {
+  width: 100%; padding: 12px; border-radius: 12px; margin: 4px 0;
+  border: 1px solid var(--panel-border); background: rgba(255, 255, 255, .08);
+  color: var(--text); font-size: 15px; font-weight: 700; cursor: pointer;
+}
+#calPanel button:active { transform: scale(.98); }
+#btnUseMine { background: var(--accent2); color: #0b1d05; border-color: transparent; }
+.btn-row { display: flex; gap: 8px; }
+.btn-row button { flex: 1; }
+.btn-stack { display: flex; flex-direction: column; }
+.readout {
+  margin-top: 10px; font-size: 13px; line-height: 1.5;
+  background: rgba(0, 0, 0, .4); border-radius: 10px; padding: 8px 10px;
+  font-variant-numeric: tabular-nums; word-break: break-all;
+}
+.slider-row { display: block; font-size: 14px; }
+.slider-row input { width: 100%; margin-top: 6px; accent-color: var(--accent); }
+.close-btn { margin-top: 14px !important; }
+
+/* ---------- start card ---------- */
+#startCard {
+  position: absolute; z-index: 10; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(3, 12, 6, .55);
+  backdrop-filter: blur(3px);
+}
+#startCard.hidden { display: none; }
+.start-inner {
+  max-width: 420px; width: 100%; text-align: center;
+  background: var(--panel); border: 1px solid var(--panel-border);
+  border-radius: 24px; padding: 26px 22px 20px;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, .65);
+}
+.start-dino { font-size: 64px; line-height: 1; }
+.start-inner h1 { margin: 8px 0 10px; font-size: 26px; }
+.start-inner p { font-size: 15px; line-height: 1.55; opacity: .9; }
+#btnStart {
+  margin-top: 14px; width: 100%; padding: 15px; font-size: 18px; font-weight: 800;
+  border: none; border-radius: 14px; cursor: pointer;
+  background: var(--accent); color: #231a02;
+  box-shadow: 0 6px 20px rgba(255, 200, 87, .35);
+}
+#btnStart:active { transform: scale(.98); }
+.start-note { font-size: 12px !important; opacity: .6 !important; margin-top: 12px; }
+
+@media (min-width: 760px) {
+  #focusCard { left: auto; width: 340px; }
+  #calPanel { left: auto; width: 380px; }
+}

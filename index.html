@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b1d12">
+  <title>ඔබේ වීදියේ ඩයිනොසර් — Location AR</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- කැමරා පසුබිම -->
+    <video id="cam" autoplay playsinline muted></video>
+    <!-- Three.js canvas එක මෙතනට එනවා -->
+    <div id="gl"></div>
+
+    <!-- ඉහළ HUD එක -->
+    <header id="hud">
+      <div class="hud-title">🦖 ඔබේ වීදියේ ඩයිනොසර්</div>
+      <div class="hud-row">
+        <span id="gpsBadge" class="badge">📍 GPS…</span>
+        <span id="locBadge" class="badge">🧭 location: config</span>
+      </div>
+      <!-- compass -->
+      <div id="compass" aria-hidden="true">
+        <div id="compassDial">
+          <span class="card n">N</span><span class="card e">E</span>
+          <span class="card s">S</span><span class="card w">W</span>
+        </div>
+        <div id="compassNeedle"></div>
+      </div>
+    </header>
+
+    <!-- තේරූ ඩයිනොසර් තොරතුරු -->
+    <div id="focusCard">
+      <div id="focusName">ඩයිනොසර් තෝරන්න</div>
+      <div id="focusMeta">දුර — · දිශාව — ·</div>
+      <div id="focusHint">ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න</div>
+    </div>
+
+    <!-- පහළ toolbar එක -->
+    <nav id="toolbar">
+      <button id="btnCamera" title="කැමරාව ඔන්/ඕෆ්">📷</button>
+      <button id="btnFocus" title="ඊළඟ ඩයිනොසර් තෝරන්න">🦖</button>
+      <button id="btnAdd" title="දැන ඉන්න තැනින් ඩයිනොසර් එකක් එකතු කරන්න">➕</button>
+      <button id="btnXR" title="WebXR immersive-ar">🥽 AR</button>
+      <button id="btnCalibrate" title="ස්ථානය සැකසීම">🧭</button>
+    </nav>
+
+    <!-- ස්ථාන සැකසුම් panel එක (location key) -->
+    <section id="calPanel" hidden>
+      <h2>📍 ස්ථානය (location key)</h2>
+      <p class="hint">
+        ඩයිනොසර්වන් සිටුවන තැන මෙතනින් තෝරන්න. තේරූ තැන මේ දුරකථනයේ
+        මතක තබාගන්නවා (<code>dino.location</code>). GPS හැලුණාට
+        ඩයිනොසර්වන් සෙලවෙන්නේ නැහැ — ඒ තැනටමත් අලවනයි.
+      </p>
+      <div class="btn-stack">
+        <button id="btnUseMine">📍 Use my current location</button>
+        <button id="btnUseConfig">🗺️ Use config location</button>
+        <button id="btnClearLoc">🧹 Clear saved location</button>
+      </div>
+      <div id="locReadout" class="readout">ස්ථානයක් තවම තෝරා නැහැ</div>
+
+      <h3>දිශා සකසනය (compass calibration)</h3>
+      <label class="slider-row">
+        <span>මඟුවීම (yaw offset): <b id="yawVal">0°</b></span>
+        <input id="yawSlider" type="range" min="-180" max="180" step="1" value="0">
+      </label>
+
+      <h3>පරීක්ෂණය (desktop සඳහා)</h3>
+      <div class="btn-row">
+        <button id="btnWalkIn">🚶 මීටර් 10ක් ළඟට යන්න</button>
+        <button id="btnWalkOut">🚶 මීටර් 10ක් ඈතට යන්න</button>
+      </div>
+      <p class="hint">මේක ඔබුවාම ඩයිනොසර් දුර වෙනස් වෙනවාද බලන්න — නමුත් ඒවායේ තැන් (anchors) වෙනස් නොවිය යුතුයි.</p>
+      <button id="btnCloseCal" class="close-btn">වසන්න ✕</button>
+    </section>
+
+    <!-- ආරම්භක කාඩ්පත -->
+    <section id="startCard">
+      <div class="start-inner">
+        <div class="start-dino">🦖</div>
+        <h1>ඔබේ වීදියේ ඩයිනොසර්</h1>
+        <p>
+          කැමරාව ඇරලා, ඔබ කැමති තැනක් තෝරන්න — ඩයිනොසර්වන් ඒ තැනටම
+          අලවනවා. ඔබ ගියාට, හැරුණාට ඒවා හෙල්ලෙන්නේ නැහැ.
+        </p>
+        <button id="btnStart">ආරම්භ කරන්න ▶</button>
+        <p class="start-note">
+          වැඩ කරන්න GPS + කැමරා අවසරය ඕනේ. iPhone එකේදී compass
+          අවසර ප්‍රවාහනයක් එන්න පුළුවන්.
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/dino.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

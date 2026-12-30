@@ -1,0 +1,112 @@
+# 🦖 ඔබේ වීදියේ ඩයිනොසර් — Location-based AR
+
+දුරකථනයේ කැමරාව හරහා ඔබේ අවට ඩයිනොසර්වන් පෙන්වන WebXR/AR + Three.js demo එකක්.
+වෙනස: ඩයිනොසර්වන් **එක තැනකටම අලවූ (anchored)** නිසා GPS හැලුණාට ඒවා මෙහෙට
+මෙහෙට ඇවිදින්නේ නැහැ.
+
+## ක්‍රියා කරන්නේ කොහොමද? (drift fix එක)
+
+මුලින් තිබ්බ ගැටලුව: GPS coordinate එක වෙනස් වෙන හැමවිටම මොඩලය අලුතින්
+ස්ථානගත කළා. GPS ±මීටර් කිහිපයක් හැළෙන නිසා මොඩලයත් එක්ක ඇවිදින්න පටන්
+ගත්තා.
+
+ඒකට විසඳුම:
+
+1. **Absolute anchor** — හැම ඩයිනොසර් කෙනෙකුටම එක ස්ථාවර GPS ලක්ෂ්‍යයක්
+   තියෙනවා:
+   ```
+   anchor = offsetPos(baseLat, baseLon, bearingDeg, distanceM)
+   ```
+   මේක හදපු මොහොතේ සිට කවදාවත් වෙනස් වෙන්නේ නැහැ.
+2. **සෑම frame එකකම නැවත ගණනය** — පරිශීලකයාගේ (smooth කළ) තැන ඉඳන්
+   anchor එකට දුරයි දිශාවයි ගණනය කරලා ENU අවකාශයේ ස්ථානගත කරනවා:
+   ```
+   d = haversine(smoothPos, anchor)
+   brg = bearingTo(smoothPos, anchor)
+   group.position.set(d·sin(brg), 0, −d·cos(brg))
+   ```
+3. **මොඩලය camera එකේ child නොවෙයි.** ඒ නිසා දුරකථනය ගියත්/හැරුණත්
+   අලවූ තැන වෙනස් වෙන්නේ නැහැ — වෙනස් වෙන්නේ දුරයි දිශාවයි විතරයි.
+4. **GPS smoothing** (exponential, 0.18) — කුඩා GPS පැන්නුම් මෙයින් අඩු වෙනවා.
+5. **Roll නැති කැමරාව** — `camera.rotation.set(pitch, yaw, 0)`
+   (order `YXZ`), ඉතින් compass එකේ කුඩා දොලනය screen එක
+   ඇල කරන්නේ නැහැ.
+6. **Proximity cap** — `radiusM` (80 m) අගය ඉක්මවූ ඩයිනොසර් සැඟවෙනවා.
+7. **Portrait FOV clamp** — දුරකථනයේ සිරස් තිරය සඳහා පළල් දැක්මක්.
+
+## Location key (ස්ථානය තෝරන තැන)
+
+🧭 බොත්තම ඔබුවාම panel එකක් එනවා:
+
+| බොත්තම | කරන දේ |
+|---|---|
+| **Use my current location** | දැන් ඉන්න තැන මූලය කරලා, ඒ තැන browser එකේ `localStorage['dino.location']` එකේ සේව් කරනවා. ඊළඟට ඇරියත් ඒ තැනම පාවිච්චි කරනවා. |
+| **Use config location** | `js/config.js` එකේ තියෙන ස්ථානයට ආපසු යනවා (සේව් කළ තැන මකනවා). |
+| **Clear saved location** | සේව් කළ තැන මකා දානවා. |
+
+සැලකිය යුතුයි: **මූලය lock වුණාම GPS එක හෙල්ලුණාට ඩයිනොසර්වන් හෙල්ලෙන්නේ
+නැහැ.** අලුත් තැනක් ඕනේ නම් නැවත “Use my current location” ඔබන්න.
+
+## ඩයිනොසර් එකතු කිරීම
+
+`js/config.js` එකේ `models` list එකට ඇතුළු කරන්න:
+
+```js
+{ species: 'rex', name: 'T-Rex', color: 0x7fb069, bearingDeg: 45, distanceM: 20 }
+```
+
+- `species`: `rex` | `trike` | `raptor` | `stego`
+- `bearingDeg`: මූලයේ සිට දිශාව (0 = උතුර, 90 = නැගෙනහිර, 180 = දකුණ)
+- `distanceM`: මූලයේ සිට දුර (මීටර්)
+
+App එක ඇතුළෙත් **➕** බොත්තම ඔබලා දැන ඉන්න තැනින් අලුත් ඩයිනොසර්
+කෙනෙක් එකතු කරන්න පුළුවන්.
+
+## දුරකථනයේ පරීක්ෂා කිරීම
+
+GPS සහ කැමරාව වැඩ කරන්න **HTTPS** අනිවාර්යයි (හෝ localhost).
+
+1. GitHub Pages URL එක දුරකථනයෙන් අරන්න:
+   <https://susanthavfx-art.github.io/location-base-AR_test001/>
+2. **“ආරම්භ කරන්න”** ඔබන්න.
+3. කැමරා + ස්ථාන අවසර දෙකම දෙන්න. (iPhone එකේ compass අවසරයත් එන්න පුළුවන්.)
+4. ඩයිනොසර්වන් නොපෙනුණොත් 🧭 ඔබලා **Use my current location** ඔබන්න.
+5. ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) — දුරයි දිශාවයි පහළ කාඩ් එකේ පේනවා.
+6. තට්ටු නොවෙලා නම් 🦖 බොත්තම ඔබලා මාරු කරන්න.
+
+**ඇලවීම පරීක්ෂා කරන්න:** 🧭 panel එකේ “මීටර් 10ක් ළඟට යන්න” ඔබන්න.
+දුර වෙනස් වෙනවා හැබැයි ඩයිනොසර් තැන (anchor එක) වෙනස් නොවෙන්න ඕනේ —
+panel එකේ anchor coordinates වෙනස් නොවෙන බව බලන්න.
+
+## ගොනු ව්‍යුහය
+
+```
+index.html          — UI එක (video, canvas, HUD, compass, toolbar, panel)
+css/style.css       — screen layout එක, mobile safe-area
+js/config.js        — ස්ථානය, models, සැකසුම්
+js/dino.js          — procedural ඩයිනොසර් මොඩල් 4ක් (rex/trike/raptor/stego)
+js/app.js           — GPS, compass, anchoring ගණනයන් සියල්ල
+js/vendor/three.min.js — Three.js r128
+```
+
+## WebXR
+
+Android Chrome එකේ 🥽 බොත්තමෙන් `immersive-ar` session එකක් පටන් ගන්න
+පුළුවන් (උපාංගය සහාය දෙනවා නම්). නැත්නම් සාමාන්‍ය කැමරා + compass
+මාදිලිය හැම තැනම වැඩ කරනවා.
+
+## දෝෂ නිවැරදි කිරීම
+
+| ලක්ෂණය | හේතුව / විසඳුම |
+|---|---|
+| කළු තිරීය විතරයි | කැමරා අවසරය දීලා නැහැ. 📷 බොත්තම ඔබලා නැවත උත්සාහ කරන්න. |
+| ඩයිනොසර් පේන්නේ නැහැ | ඔබ සිටින තැන config තැනින් 80 m ට එහා. 🧭 → **Use my current location**. |
+| ඩයිනොසර් වැරදි දිශාවට | Compass calibration: panel එකේ yaw offset slider එකෙන් සකසන්න. |
+| ඩයිනොසර් හැළෙනවා වගේ | GPS accuracy එක පහළ කාඩ් එකෙන් බලන්න; එළියට ගිහින් සුළු වෙලාවක් ඉන්න. |
+| iPhone එකේ compass වැඩ නැහැ | DeviceOrientation අවසරය “Allow” දෙන්න; නැත්නම් අඟලෙන් ඇදලා (drag) බලන්න. |
+| HTTPS නැති නිසා GPS වැඩ නැහැ | GitHub Pages වගේ HTTPS host එකකින් විවෘත කරන්න (`http://` LAN IP එකෙන් GPS බ්ලොක් වෙනවා). |
+
+## පෞද්ගලිකත්වය
+
+ස්ථානය ඔබේම browser එකේ `localStorage` එකේ විතරක් තියෙනවා. කිසිම
+server එකකට යවන්නේ නැහැ.

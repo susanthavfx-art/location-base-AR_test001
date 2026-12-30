@@ -1,0 +1,728 @@
+// ============================================================
+// ඔබේ වීදියේ ඩයිනොසර් — ප්‍රධාන logic එක
+// ------------------------------------------------------------
+// ★ වැදගත්ම අදහස (anchoring):
+//   හැම ඩයිනොසර් කෙනෙකුටම එක absolute GPS anchor එකක් තියෙනවා:
+//       anchor = offsetPos(baseLat, baseLon, bearingDeg, distanceM)
+//   ඒ anchor එක හදපු මොහොතේ සිට කවදාවත් වෙනස් වෙන්නේ නැහැ.
+//   හැම frame එකකදීම කරන්නේ:
+//       d   = haversine(smoothPos, anchor)
+//       brg = bearingTo(smoothPos, anchor)
+//       group.position.set(d*sin(brg), 0, -d*cos(brg))   // ENU: x=නැගෙනහිර, z=දකුණ, −z=උතුර
+//       group.rotation.y = -brg   (මොඩලය හිස +X නිසා පැති(profile) පෙනෙන සේ)
+//   මොඩලය කවදාවත් camera එකේ child කෙනෙක් නොවෙයි —
+//   ඒ නිසා දුරකථනය ගියත්/හැරුණත් වෙනස් වෙන්නේ ඇඟට සාපේක්ෂ
+//   දුරයි දිශාවයි විතරයි. GPS හැලුණාට anchor එක හෙල්ලෙන්නේ නැහැ.
+// ============================================================
+(function () {
+  'use strict';
+
+  var cfg = window.DINO_CONFIG || {};
+  var RADIUS_M = cfg.radiusM || 80;
+  var SMOOTH = (cfg.smooth != null ? cfg.smooth : 0.18);
+  var LS_LOC = 'dino.location';
+  var LS_YAW = 'dino.yawOffset';
+  var DEG = Math.PI / 180;
+  var EARTH_R = 6371000;
+
+  function $(id) { return document.getElementById(id); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function norm360(d) { d = d % 360; return d < 0 ? d + 360 : d; }
+  function norm180(d) { d = norm360(d); return d > 180 ? d - 360 : d; }
+  function lerpAngle(a, b, t) { return norm360(a + norm180(b - a) * t); }
+  function fmt(n, dp) { return Number(n).toFixed(dp == null ? 1 : dp); }
+
+  // ---------- භූගෝලීය ගණනයන් ----------
+  function haversine(a, b) {
+    var dLat = (b.lat - a.lat) * DEG;
+    var dLon = (b.lon - a.lon) * DEG;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a.lat * DEG) * Math.cos(b.lat * DEG) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * EARTH_R * Math.asin(Math.min(1, Math.sqrt(s)));
+  }
+
+  function bearingTo(a, b) {
+    var y = Math.sin((b.lon - a.lon) * DEG) * Math.cos(b.lat * DEG);
+    var x = Math.cos(a.lat * DEG) * Math.sin(b.lat * DEG) -
+      Math.sin(a.lat * DEG) * Math.cos(b.lat * DEG) * Math.cos((b.lon - a.lon) * DEG);
+    return norm360(Math.atan2(y, x) / DEG);
+  }
+
+  function offsetPos(p, bearingDeg, distM) {
+    var brg = bearingDeg * DEG;
+    var d = distM / EARTH_R;
+    var lat1 = p.lat * DEG, lon1 = p.lon * DEG;
+    var lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brg));
+    var lon2 = lon1 + Math.atan2(Math.sin(brg) * Math.sin(d) * Math.cos(lat1),
+      Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+    return { lat: lat2 / DEG, lon: norm360(lon2 / DEG + 540) - 180 };
+  }
+
+  function validLoc(p) {
+    return p && isFinite(p.lat) && isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+  }
+
+  // ---------- state එක ----------
+  var state = {
+    started: false,
+    baseLoc: null,          // anchors හදන මූල ස්ථානය (lock වුණාම වෙනස් නොවෙයි)
+    baseSource: null,       // 'saved' | 'config' | 'phone-lock'
+    smoothPos: null,        // smoothing කළ පරිශීලක ස්ථානය
+    rawPos: null,
+    gpsAccuracy: null,
+    headingDeg: null,       // 0 = උතුර, clockwise
+    pitchDeg: 0,
+    yawOffsetDeg: 0,
+    useManualLook: false,
+    manualYaw: 0,
+    manualPitch: 0,
+    xrActive: false,
+    camOn: false,
+    camStream: null
+  };
+
+  var modelSpecs = (cfg.models || []).map(function (m) {
+    return {
+      species: m.species || 'rex',
+      name: m.name || m.species || 'Dino',
+      color: m.color == null ? 0x7fb069 : m.color,
+      bearingDeg: m.bearingDeg || 0,
+      distanceM: m.distanceM == null ? 18 : m.distanceM
+    };
+  });
+  var dinos = [];           // {dino, group, anchor, name, species, color, distance, bearing}
+  var selected = -1;
+
+  // ---------- Three.js සැකසුම ----------
+  var container = $('gl');
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+  container.appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x9fc8a8, 60, 220);
+
+  var camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 600);
+  camera.rotation.order = 'YXZ';            // yaw → pitch; roll (z) සෑමවිටම 0
+  camera.position.set(0, 1.6, 0);
+  scene.add(camera);
+
+  var hemi = new THREE.HemisphereLight(0xd8f3dc, 0x2d4a32, 0.95);
+  scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffffff, 0.85);
+  sun.position.set(18, 30, 10);
+  sun.castShadow = true;
+  sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
+  sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
+  sun.shadow.mapSize.set(1024, 1024);
+  scene.add(sun);
+  var fill = new THREE.DirectionalLight(0xbfe3ff, 0.25);
+  fill.position.set(-12, 8, -14);
+  scene.add(fill);
+
+  // ලෝකය: ENU — x = නැගෙනහිර, z = දකුණ, −z = උතුර. camera එක මෙහි origin එකේ.
+  var worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  // පරිශීලකයාට පහළින් අර්ධ විනිවිදින පොළොවක් (කොහේ සිටියත් මේක තියෙනවා)
+  var ground = new THREE.Mesh(
+    new THREE.CircleGeometry(RADIUS_M + 25, 48),
+    new THREE.MeshBasicMaterial({ color: 0x3f7a45, transparent: true, opacity: 0.16, depthWrite: false })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.02;
+  worldGroup.add(ground);
+
+  // උතුරු දිශාව පෙන්වන කොළ රතු ඊතලය (දිශාව පරීක්ෂා කරන්න)
+  var northMark = new THREE.Group();
+  var shaft = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 10),
+    new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: 0.55 }));
+  shaft.position.set(0, 0.03, -5);
+  northMark.add(shaft);
+  var tip = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 4),
+    new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: 0.55 }));
+  tip.rotation.x = -Math.PI / 2;
+  tip.position.set(0, 0.03, -10.6);
+  northMark.add(tip);
+  worldGroup.add(northMark);
+
+  var clock = new THREE.Clock();
+
+  // ---------- ඩයිනොසර්වන් සිටුවීම ----------
+  function clearDinos() {
+    dinos.forEach(function (d) {
+      worldGroup.remove(d.group);
+    });
+    dinos = [];
+    selected = -1;
+  }
+
+  function addDino(spec) {
+    if (!state.baseLoc) return null;
+    var created = window.DinoFactory.create(spec.species, { name: spec.name, color: spec.color });
+    // ★ anchor එක මෙතනදී එකවරක් හදලා lock කරනවා — ඊට පස්සේ කිසිදා වෙනස් වෙන්නේ නැහැ
+    var anchor = offsetPos(state.baseLoc, spec.bearingDeg, spec.distanceM);
+    created.group.userData.dinoIndex = dinos.length;
+    worldGroup.add(created.group);
+    var entry = {
+      dino: created,
+      group: created.group,
+      anchor: anchor,
+      name: spec.name,
+      species: spec.species,
+      color: spec.color,
+      bearingDeg: spec.bearingDeg,
+      distanceM: spec.distanceM,
+      distance: Infinity,
+      bearing: 0
+    };
+    dinos.push(entry);
+    return entry;
+  }
+
+  function placeDinos() {
+    clearDinos();
+    if (!state.baseLoc) { updateFocusCard(); return; }
+    modelSpecs.forEach(addDino);
+    if (dinos.length) selected = 0;
+    updateFocusCard();
+    updateLocReadout();
+  }
+
+  function updateDinos(t, dt) {
+    if (!state.smoothPos) return;
+    for (var i = 0; i < dinos.length; i++) {
+      var d = dinos[i];
+      // ★ හැම frame එකකම anchor එකෙන්ම දුරයි දිශාවයි ගන්නවා.
+      //   මුලදී base එක lock වුණාම (හෝ calibration වලින්)
+      //   anchor එක වෙනස් වෙන්නේ නැහැ — මේක තමයි anti-drift එක.
+      var dist = haversine(state.smoothPos, d.anchor);
+      var brg = bearingTo(state.smoothPos, d.anchor);
+      d.distance = dist;
+      d.bearing = brg;
+      var br = brg * DEG;
+      // ENU → Three: x = d·sin(brg) (නැගෙනහිර), z = −d·cos(brg) (උතුර −z)
+      d.group.position.set(dist * Math.sin(br), 0, -dist * Math.cos(br));
+      // මොඩලය +X හිසින් ඇත — rotation.y = −brg විට හිස පරිශීලකයාට
+      // පැත්තෙන්(perpendicular) එන සේ profile එක පේනවා,
+      // user ගමන් කරද්දී බැරිවුවාට කමක් නැහැ, තැන වෙනස් වෙන්නේ නැහැ.
+      d.group.rotation.y = -br + i * 0.12;
+      d.group.visible = dist <= RADIUS_M;
+      d.dino.update(t, i === selected && d.group.visible);
+    }
+  }
+
+  // ---------- කැමරාව ----------
+  function updateCamera(dt) {
+    if (state.xrActive || renderer.xr.isPresenting) return; // XR pose එක Three එකෙන්ම
+    var yaw, pitch;
+    if (state.useManualLook) {
+      yaw = state.manualYaw;
+      pitch = state.manualPitch;
+    } else if (state.headingDeg != null) {
+      var h = state.headingDeg + state.yawOffsetDeg;   // clockwise උතුරෙන්
+      yaw = -h * DEG;                                  // Three Y: +CCW, ඉතින් සලකුන flipped
+      pitch = state.pitchDeg * DEG;
+      if (cfg.invertPitch) pitch = -pitch;
+      if (cfg.mirror) yaw = -yaw;
+    } else {
+      yaw = 0; pitch = 0;
+    }
+    // ★ roll නැත — rotation.set(pitch, yaw, 0). මේකෙන් screen එක රේඛීයව තියෙනවා.
+    camera.rotation.set(pitch, yaw, 0);
+  }
+
+  // deviceorientation → north-aligned yaw/pitch හරියටම (roll අයින් කරලා)
+  var _euler = new THREE.Euler();
+  var _q = new THREE.Quaternion();
+  var _qFix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  var _fwd = new THREE.Vector3();
+  function onOrientation(e) {
+    if (e.alpha == null && e.webkitCompassHeading == null) return;
+    var heading, pitch = state.pitchDeg;
+    if (e.webkitCompassHeading != null) {
+      heading = e.webkitCompassHeading;              // iOS: ඇත්ත compass දිශාව
+      // pitch තක්සේරුව (beta පදනම් කරගෙන සරලව):
+      var b = e.beta || 0;
+      pitch = clamp(90 - Math.abs(b), -60, 60) * (b < 0 ? -1 : 1);
+      if (cfg.invertPitch) pitch = -pitch;
+    } else {
+      _euler.set((e.beta || 0) * DEG, (e.alpha || 0) * DEG, -(e.gamma || 0) * DEG, 'YXZ');
+      _q.setFromEuler(_euler).multiply(_qFix);
+      _fwd.set(0, 0, -1).applyQuaternion(_q);
+      var yawDeg = Math.atan2(-_fwd.x, -_fwd.z) / DEG;     // Three camera yaw
+      heading = norm360(-yawDeg);                          // clockwise, උතුරෙන්
+      pitch = Math.asin(clamp(_fwd.y, -1, 1)) / DEG;
+      if (cfg.invertPitch) pitch = -pitch;
+    }
+    if (state.headingDeg == null) {
+      state.headingDeg = heading; state.pitchDeg = pitch;
+    } else {
+      state.headingDeg = lerpAngle(state.headingDeg, heading, 0.25);
+      state.pitchDeg += (pitch - state.pitchDeg) * 0.25;
+    }
+  }
+
+  // mouse / touch drag — compass නැති desktop සඳහා manual look
+  var dragging = false, lastX = 0, lastY = 0, downX = 0, downY = 0, downT = 0, pointerId = null;
+  var raycaster = new THREE.Raycaster();
+  var ndc = new THREE.Vector2();
+
+  function onPointerDown(ev) {
+    if (ev.target !== renderer.domElement) return;
+    dragging = true; pointerId = ev.pointerId;
+    lastX = downX = ev.clientX; lastY = downY = ev.clientY; downT = performance.now();
+    if (renderer.domElement.setPointerCapture && ev.pointerId != null) {
+      try { renderer.domElement.setPointerCapture(ev.pointerId); } catch (err) {}
+    }
+  }
+  function onPointerMove(ev) {
+    if (!dragging || ev.pointerId !== pointerId) return;
+    var dx = ev.clientX - lastX, dy = ev.clientY - lastY;
+    lastX = ev.clientX; lastY = ev.clientY;
+    if (Math.abs(ev.clientX - downX) + Math.abs(ev.clientY - downY) > 6) {
+      if (!state.useManualLook) {
+        // දැනට compass heading තිබුණා නම්, ඒකෙන් manual yaw එක පටන් ගන්නවා
+        state.manualYaw = state.headingDeg != null ? -norm180(state.headingDeg + state.yawOffsetDeg) * DEG : 0;
+        state.manualPitch = state.pitchDeg * DEG;
+        state.useManualLook = true;
+      }
+      state.manualYaw -= dx * 0.0035;
+      state.manualPitch = clamp(state.manualPitch - dy * 0.003, -1.2, 1.2);
+      state.headingDeg = norm360(-state.manualYaw / DEG - state.yawOffsetDeg);
+      state.pitchDeg = state.manualPitch / DEG;
+    }
+  }
+  function onPointerUp(ev) {
+    if (!dragging) return;
+    dragging = false;
+    var moved = Math.abs(ev.clientX - downX) + Math.abs(ev.clientY - downY);
+    var dtMs = performance.now() - downT;
+    if (moved < 10 && dtMs < 350 && ev.target === renderer.domElement) pickDinosaur(ev);
+  }
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+
+  function pickDinosaur(ev) {
+    ndc.x = (ev.clientX / window.innerWidth) * 2 - 1;
+    ndc.y = -(ev.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    var hits = raycaster.intersectObjects(dinos.map(function (d) { return d.group; }), true);
+    for (var i = 0; i < hits.length; i++) {
+      var o = hits[i].object;
+      while (o && o.userData.dinoIndex == null) o = o.parent;
+      if (o && o.userData.dinoIndex != null) {
+        selectDino(o.userData.dinoIndex);
+        return;
+      }
+    }
+  }
+
+  // ---------- GPS ----------
+  function setBadge(id, text, cls) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'badge' + (cls ? ' ' + cls : '');
+  }
+
+  function smoothFix(fix) {
+    var p = { lat: fix.lat, lon: fix.lon };
+    if (!state.smoothPos) { state.smoothPos = p; return; }
+    var jump = haversine(state.smoothPos, p);
+    if (jump > 120) { state.smoothPos = p; return; }        // ලොකු පැන්නුමක් → snap
+    // අක්ෂාංශ/දේශාංශ දෙකම exponential smoothing (0.18)
+    state.smoothPos = {
+      lat: state.smoothPos.lat + (p.lat - state.smoothPos.lat) * SMOOTH,
+      lon: state.smoothPos.lon + (p.lon - state.smoothPos.lon) * SMOOTH
+    };
+  }
+
+  function onGpsOk(pos) {
+    var fix = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    state.rawPos = fix;
+    state.gpsAccuracy = pos.coords.accuracy;
+    smoothFix(fix);
+    if (!state.baseLoc) {
+      // config/saved නැත්නම් පළමු fix එක lock කරනවා — ඊට පස්සේ base එක GPS එක්ක
+      // හැලෙන්නේ නැහැ, anchors තැනම රැඳෙනවා.
+      state.baseLoc = { lat: fix.lat, lon: fix.lon };
+      state.baseSource = 'phone-lock';
+      placeDinos();
+    }
+    setBadge('gpsBadge', '📍 GPS ±' + fmt(pos.coords.accuracy || 0, 0) + ' m', 'ok');
+    updateLocBadges();
+  }
+  function onGpsErr(err) {
+    setBadge('gpsBadge', '📍 GPS නැහැ (' + (err && err.message ? err.message : 'error') + ')', 'warn');
+  }
+
+  var watchId = null;
+  function startGps() {
+    if (!navigator.geolocation) { setBadge('gpsBadge', '📍 GPS සහාය නැහැ', 'warn'); return; }
+    if (watchId != null) return;
+    watchId = navigator.geolocation.watchPosition(onGpsOk, onGpsErr, {
+      enableHighAccuracy: true, maximumAge: 1000, timeout: 15000
+    });
+  }
+
+  // ---------- ස්ථාන (location key) කළමනාකරණය ----------
+  function loadSavedLocation() {
+    try {
+      var raw = localStorage.getItem(LS_LOC);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      return validLoc(p) ? { lat: p.lat, lon: p.lon } : null;
+    } catch (e) { return null; }
+  }
+  function saveLocation(p) {
+    try { localStorage.setItem(LS_LOC, JSON.stringify({ lat: p.lat, lon: p.lon })); } catch (e) {}
+  }
+  function clearSavedLocation() {
+    try { localStorage.removeItem(LS_LOC); } catch (e) {}
+  }
+
+  function chooseBase(loc, source, opts) {
+    opts = opts || {};
+    if (!validLoc(loc)) { setBadge('locBadge', '🧭 ස්ථානය තෝරලා නැහැ', 'warn'); return false; }
+    state.baseLoc = { lat: loc.lat, lon: loc.lon };
+    state.baseSource = source;
+    if (opts.save) saveLocation(state.baseLoc);
+    if (!state.smoothPos || opts.snapUser) state.smoothPos = { lat: loc.lat, lon: loc.lon };
+    placeDinos();
+    updateLocBadges();
+    return true;
+  }
+
+  function updateLocBadges() {
+    var label = state.baseSource === 'saved' ? '🧭 location: saved (මගේ තැන)'
+      : state.baseSource === 'config' ? '🧭 location: config'
+      : state.baseSource === 'phone-lock' ? '🧭 location: phone GPS (lock)'
+      : '🧭 location: තවම නැහැ';
+    setBadge('locBadge', label, state.baseLoc ? 'ok' : 'warn');
+    updateLocReadout();
+  }
+
+  function updateLocReadout() {
+    var el = $('locReadout');
+    if (!el) return;
+    if (!state.baseLoc) { el.textContent = 'ස්ථානයක් තවම තෝරා නැහැ — GPS ලැබුණාම ස්වයංවම තෝරනවා.'; return; }
+    var lines = [
+      'මූලය (' + state.baseSource + '): ' + fmt(state.baseLoc.lat, 6) + ', ' + fmt(state.baseLoc.lon, 6)
+    ];
+    if (state.smoothPos) {
+      lines.push('ඔබ (GPS): ' + fmt(state.smoothPos.lat, 6) + ', ' + fmt(state.smoothPos.lon, 6) +
+        (state.gpsAccuracy != null ? ' ±' + fmt(state.gpsAccuracy, 0) + ' m' : ''));
+    }
+    dinos.forEach(function (d) {
+      lines.push('• ' + d.name + ' — anchor ' + fmt(d.anchor.lat, 6) + ', ' + fmt(d.anchor.lon, 6) +
+        ' · ඔබේ සිට ' + (isFinite(d.distance) ? fmt(d.distance, 1) + ' m' : '—'));
+    });
+    el.textContent = lines.join('\n');
+    el.style.whiteSpace = 'pre-line';
+  }
+
+  // ---------- දිශාව / UI ----------
+  function selectDino(i) {
+    if (i < 0 || i >= dinos.length) return;
+    selected = i;
+    updateFocusCard();
+  }
+
+  function updateFocusCard() {
+    var nameEl = $('focusName'), metaEl = $('focusMeta'), hintEl = $('focusHint');
+    if (!nameEl) return;
+    if (!dinos.length) {
+      nameEl.innerHTML = 'ඩයිනොසර් තෝරන්න';
+      metaEl.textContent = state.baseLoc ? 'ස්ථානය තෝරන්න' : 'GPS එක එනතුරු ඉන්න…';
+      hintEl.textContent = '🧭 බොත්තම ඔබලා ස්ථානයක් තෝරන්න';
+      return;
+    }
+    if (selected < 0 || selected >= dinos.length) selected = 0;
+    var d = dinos[selected];
+    var hex = '#' + ('000000' + d.color.toString(16)).slice(-6);
+    nameEl.innerHTML = '<span class="dot" style="background:' + hex + '"></span>' +
+      escapeHtml(d.name) + ' <small>(' + d.species + ')</small>';
+    if (!isFinite(d.distance)) {
+      metaEl.textContent = 'දුර — · දිශාව —';
+    } else {
+      var rel = state.headingDeg != null ? norm180(d.bearing - state.headingDeg) : null;
+      var relTxt = rel == null ? '' :
+        (Math.abs(rel) <= 25 ? ' · ඉදිරියෙහි' : rel > 0 ? ' · දකුණට ' + fmt(Math.abs(rel), 0) + '°' : ' · වමට ' + fmt(Math.abs(rel), 0) + '°');
+      metaEl.textContent = '📏 ' + fmt(d.distance, 1) + ' m · 🧭 ' + fmt(d.bearing, 0) + '°' + relTxt +
+        (d.distance > RADIUS_M ? ' · තව මීටර් ' + fmt(d.distance - RADIUS_M, 0) + 'ක් ළඟට එන්න' : '');
+    }
+    hintEl.textContent = 'ඩයිනොසර් කෙනෙක් තට්ටු කරන්න (tap) හෝ 🦖 බොත්තම ඔබන්න';
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // compass ඩයල් එක (strip එක)
+  var COMPASS_PX_DEG = 1.7;
+  function buildCompass() {
+    var dial = $('compassDial');
+    if (!dial) return;
+    dial.innerHTML = '';
+    var names = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    for (var rep = -1; rep <= 1; rep++) {
+      for (var i = 0; i < 8; i++) {
+        var deg = rep * 360 + i * 45;
+        var sp = document.createElement('span');
+        sp.className = 'card ' + names[i].toLowerCase();
+        sp.textContent = names[i];
+        sp.style.left = (deg * COMPASS_PX_DEG) + 'px';
+        dial.appendChild(sp);
+      }
+    }
+  }
+  buildCompass();
+  function updateCompass() {
+    var dial = $('compassDial');
+    if (!dial || state.headingDeg == null) return;
+    dial.style.transform = 'translateX(' + (-state.headingDeg * COMPASS_PX_DEG) + 'px)';
+  }
+
+  // ---------- කැමරාව (video) ----------
+  function startCamera() {
+    if (state.camOn) return Promise.resolve(true);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setBadge('gpsBadge', '📷 කැමරා සහාය නැහැ — 3D පමණක්', 'warn');
+      return Promise.resolve(false);
+    }
+    return navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } }, audio: false
+    }).then(function (stream) {
+      state.camStream = stream;
+      state.camOn = true;
+      var v = $('cam');
+      v.srcObject = stream;
+      v.play && v.play();
+      $('btnCamera').classList.add('active');
+      return true;
+    }).catch(function () {
+      setBadge('gpsBadge', '📷 කැමරා අවසරය ලැබුණේ නැහැ — 3D පමණක්', 'warn');
+      return false;
+    });
+  }
+  function stopCamera() {
+    if (state.camStream) {
+      state.camStream.getTracks().forEach(function (t) { t.stop(); });
+      state.camStream = null;
+    }
+    state.camOn = false;
+    var v = $('cam');
+    v.srcObject = null;
+    $('btnCamera').classList.remove('active');
+  }
+
+  // ---------- WebXR (immersive-ar) ----------
+  function setupXRButton() {
+    var btn = $('btnXR');
+    if (!btn) return;
+    if (!navigator.xr || !navigator.xr.isSessionSupported) { btn.disabled = true; btn.title = 'WebXR සහාය නැහැ'; return; }
+    navigator.xr.isSessionSupported('immersive-ar').then(function (ok) {
+      btn.disabled = !ok;
+      btn.title = ok ? 'WebXR immersive-ar ආරම්භ කරන්න' : 'මේ උපාංගයේ immersive-ar නැහැ';
+    }).catch(function () { btn.disabled = true; });
+  }
+  function startXR() {
+    if (!navigator.xr) return;
+    var sessionInit = { optionalFeatures: ['local-floor', 'bounded-floor'] };
+    navigator.xr.requestSession('immersive-ar', sessionInit).then(function (session) {
+      renderer.xr.enabled = true;
+      renderer.xr.setReferenceSpaceType('local');
+      // WebXR local අවකාශය ආරම්භක දිශාවට (heading) ගලපනවා —
+      // එතකොට ENU ලෝකය (උතුර −z) නිවැරදියි.
+      var h0 = state.headingDeg || 0;
+      worldGroup.rotation.y = h0 * DEG;
+      return renderer.xr.setSession(session).then(function () {
+        state.xrActive = true;
+        session.addEventListener('end', function () {
+          state.xrActive = false;
+          worldGroup.rotation.y = 0;
+          renderer.xr.enabled = false;
+        });
+      });
+    }).catch(function (err) {
+      setBadge('gpsBadge', '🥽 XR පටන් ගන්න බැරි වුණා', 'warn');
+      if (window.console) console.warn('WebXR failed', err);
+    });
+  }
+
+  // ---------- calibration / බොත්තම් ----------
+  function bindUI() {
+    $('btnStart').addEventListener('click', function () {
+      startExperience();
+    });
+    $('btnCamera').addEventListener('click', function () {
+      if (state.camOn) stopCamera(); else startCamera();
+    });
+    $('btnFocus').addEventListener('click', function () {
+      if (!dinos.length) return;
+      selectDino((selected + 1) % dinos.length);
+    });
+    $('btnAdd').addEventListener('click', function () {
+      if (!state.baseLoc) { setBadge('locBadge', '🧭 මුලින්ම ස්ථානයක් තෝරන්න', 'warn'); return; }
+      var speciesCycle = ['rex', 'trike', 'raptor', 'stego'];
+      var colors = [0xef8354, 0x9b5de5, 0x00b4d8, 0xf15bb5, 0xfee440];
+      var sp = speciesCycle[modelSpecs.length % speciesCycle.length];
+      var spec = {
+        species: sp,
+        name: sp.charAt(0).toUpperCase() + sp.slice(1) + ' ' + (modelSpecs.length + 1),
+        color: colors[modelSpecs.length % colors.length],
+        bearingDeg: state.headingDeg != null ? norm360(state.headingDeg + (modelSpecs.length % 3) * 35) : (modelSpecs.length * 67) % 360,
+        distanceM: 16 + (modelSpecs.length % 4) * 7
+      };
+      modelSpecs.push(spec);
+      var entry = addDino(spec);
+      if (entry) { selectDino(dinos.length - 1); updateLocReadout(); }
+    });
+    $('btnXR').addEventListener('click', startXR);
+    $('btnCalibrate').addEventListener('click', function () {
+      $('calPanel').hidden = !$('calPanel').hidden;
+      updateLocReadout();
+    });
+    $('btnCloseCal').addEventListener('click', function () { $('calPanel').hidden = true; });
+
+    $('btnUseMine').addEventListener('click', function () {
+      if (!navigator.geolocation) { setBadge('locBadge', '📍 GPS සහාය නැහැ', 'warn'); return; }
+      setBadge('locBadge', '📍 ඔබේ තැන ගන්නවා…', 'warn');
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        chooseBase({ lat: pos.coords.latitude, lon: pos.coords.longitude }, 'saved', { save: true, snapUser: true });
+        state.rawPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        state.smoothPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        state.gpsAccuracy = pos.coords.accuracy;
+        setBadge('gpsBadge', '📍 GPS ±' + fmt(pos.coords.accuracy || 0, 0) + ' m', 'ok');
+      }, function () {
+        setBadge('locBadge', '📍 ඔබේ තැන ගන්න බැරි වුණා', 'warn');
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+    $('btnUseConfig').addEventListener('click', function () {
+      clearSavedLocation();
+      var loc = validLoc(cfg.location) ? cfg.location : state.smoothPos;
+      if (validLoc(loc)) chooseBase(loc, validLoc(cfg.location) ? 'config' : 'phone-lock', { snapUser: !validLoc(cfg.location) });
+      else setBadge('locBadge', '🗺️ config ස්ථානයක් නැහැ', 'warn');
+    });
+    $('btnClearLoc').addEventListener('click', function () {
+      clearSavedLocation();
+      var loc = validLoc(cfg.location) ? cfg.location : state.smoothPos;
+      if (validLoc(loc)) chooseBase(loc, validLoc(cfg.location) ? 'config' : 'phone-lock', {});
+      else { state.baseLoc = null; state.baseSource = null; clearDinos(); updateLocBadges(); updateFocusCard(); }
+    });
+
+    var yawSlider = $('yawSlider');
+    var savedYaw = null;
+    try { savedYaw = parseFloat(localStorage.getItem(LS_YAW)); } catch (e) {}
+    state.yawOffsetDeg = isFinite(savedYaw) ? savedYaw : (cfg.yawOffsetDeg || 0);
+    yawSlider.value = String(clamp(state.yawOffsetDeg, -180, 180));
+    $('yawVal').textContent = fmt(state.yawOffsetDeg, 0) + '°';
+    yawSlider.addEventListener('input', function () {
+      state.yawOffsetDeg = parseFloat(yawSlider.value) || 0;
+      $('yawVal').textContent = fmt(state.yawOffsetDeg, 0) + '°';
+      try { localStorage.setItem(LS_YAW, String(state.yawOffsetDeg)); } catch (e) {}
+    });
+
+    $('btnWalkIn').addEventListener('click', function () { walkTest(-10); });
+    $('btnWalkOut').addEventListener('click', function () { walkTest(10); });
+  }
+
+  function walkTest(deltaM) {
+    if (!state.smoothPos) { setBadge('gpsBadge', '📍 මුලින්ම ස්ථානයක් තෝරන්න', 'warn'); return; }
+    var h = state.headingDeg != null ? state.headingDeg : 0;
+    state.smoothPos = offsetPos(state.smoothPos, h, deltaM);
+    setBadge('gpsBadge', '🧪 පරීක්ෂණය: ' + (deltaM < 0 ? 'ළඟට' : 'ඈතට') + ' ' + fmt(Math.abs(deltaM), 0) + ' m ගියා', 'warn');
+    updateLocReadout();
+  }
+
+  function startExperience() {
+    if (state.started) { $('startCard').classList.add('hidden'); return; }
+    state.started = true;
+    $('startCard').classList.add('hidden');
+    startCamera();
+    startGps();
+    // compass අවසරය (iOS 13+)
+    window.addEventListener('deviceorientation', onOrientation, true);
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().catch(function () {});
+    }
+  }
+
+  // ---------- ප්‍රමාණය / FOV ----------
+  function onResize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    camera.aspect = w / h;
+    // portrait AR සඳහා FOV clamp එක (ඇඳිල්ල වැඩියෙන් පේන්න)
+    var aspect = w / h;
+    camera.fov = aspect < 0.75 ? 84 : aspect < 1.05 ? 76 : 64;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+  window.addEventListener('resize', onResize);
+  onResize();
+
+  // ---------- ආරම්භක තැන තෝරාගැනීම ----------
+  function initBase() {
+    state.yawOffsetDeg = cfg.yawOffsetDeg || 0;
+    var saved = loadSavedLocation();
+    var initial = saved || (validLoc(cfg.location) ? cfg.location : null);
+    if (initial) {
+      chooseBase(initial, saved ? 'saved' : 'config', {});
+      state.smoothPos = { lat: initial.lat, lon: initial.lon };
+    } else {
+      updateLocBadges();
+      updateFocusCard();
+    }
+  }
+
+  // ---------- ප්‍රධාන loop එක ----------
+  var frame = 0;
+  function tick() {
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var t = clock.elapsedTime;
+    updateCamera(dt);
+    updateDinos(t, dt);
+    frame++;
+    if (frame % 6 === 0) { updateFocusCard(); updateCompass(); }
+    if (frame % 30 === 0) updateLocReadout();
+    renderer.render(scene, camera);
+  }
+
+  bindUI();
+  initBase();
+  setupXRButton();
+  updateLocBadges();
+  renderer.setAnimationLoop(tick);
+
+  // පරීක්ෂා කිරීම් / debug සඳහා
+  window.DinoApp = {
+    state: state,
+    dinos: dinos,
+    modelSpecs: modelSpecs,
+    haversine: haversine,
+    bearingTo: bearingTo,
+    offsetPos: offsetPos,
+    placeDinos: placeDinos,
+    chooseBase: chooseBase,
+    anchors: function () {
+      return dinos.map(function (d) {
+        return { name: d.name, lat: d.anchor.lat, lon: d.anchor.lon, distanceM: d.distance, bearingDeg: d.bearing };
+      });
+    },
+    selectDino: selectDino,
+    walkTest: walkTest,
+    onGpsOk: onGpsOk,
+    onOrientation: onOrientation
+  };
+})();
