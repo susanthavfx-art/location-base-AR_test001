@@ -966,6 +966,17 @@
       b.classList.toggle('active', parseInt(b.getAttribute('data-deg'), 10) === (+deg || 0));
     });
   }
+  function zoomCameraBy(factor) {
+    if (!pv.ready || !pv.camera || !pv.target || !window.THREE || !THREE.Vector3) return;
+    if (!(factor > 0) || factor === 1) return;
+    var dir = new THREE.Vector3().subVectors(pv.camera.position, pv.target);
+    var dist = dir.length();
+    if (!dist) return;
+    var nd = Math.min(Math.max(dist * factor, 0.3), 300);
+    dir.setLength(nd);
+    pv.camera.position.copy(pv.target).add(dir);
+    pv.camera.lookAt(pv.target);
+  }
   function initPreview() {
     if (pv.ready) return true;
     if (!window.THREE || !THREE.GLTFLoader) { setPreviewInfo('Preview වලට Three.js ඕනේ'); return false; }
@@ -1009,14 +1020,37 @@
       dragging = true; lx = e.clientX; ly = e.clientY;
       if (dom.setPointerCapture && e.pointerId != null) { try { dom.setPointerCapture(e.pointerId); } catch (err) {} }
     });
+    var pinching = false;
     dom.addEventListener('pointermove', function (e) {
-      if (!dragging) return;
+      if (!dragging || pinching) return;
       pv.turn.rotation.y += (e.clientX - lx) * 0.01;
       pv.camera.position.y = clamp(pv.camera.position.y + (e.clientY - ly) * 0.02, 0.4, 30);
       pv.camera.lookAt(pv.target);
       lx = e.clientX; ly = e.clientY;
     });
     dom.addEventListener('pointerup', function () { dragging = false; });
+    dom.addEventListener('wheel', function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (!e || !e.deltaY) return;
+      zoomCameraBy(e.deltaY > 0 ? 1.12 : 1 / 1.12);
+    }, { passive: false });
+    var pinchDist = 0;
+    dom.addEventListener('touchstart', function (e) {
+      if (e.touches && e.touches.length === 2) {
+        pinching = true;
+        pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 0;
+      }
+    });
+    dom.addEventListener('touchmove', function (e) {
+      if (!e.touches || e.touches.length !== 2 || !pinchDist) return;
+      if (e.preventDefault) e.preventDefault();
+      var nd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (nd > 0) zoomCameraBy(pinchDist / nd);
+      pinchDist = nd;
+    }, { passive: false });
+    dom.addEventListener('touchend', function (e) {
+      if (!e.touches || e.touches.length < 2) { pinching = false; pinchDist = 0; }
+    });
     pv.renderer.setAnimationLoop(function () {
       if (pv.mixer) pv.mixer.update(0.016);
       pv.renderer.render(pv.scene, pv.camera);
