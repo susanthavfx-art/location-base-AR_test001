@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1d12">
   <title>Tour Studio — Event AR හදන්න (Creator)</title>
-  <link rel="stylesheet" href="css/studio.css?v=20261230-3">
+  <link rel="stylesheet" href="css/studio.css?v=20261230-5">
 </head>
 <body>
   <header class="studio-head">
@@ -90,9 +90,10 @@
     <section class="panel" id="stopsPanel">
       <div class="panel-eyebrow">Inspector · Stops</div>
       <h2>📍 Stops <span id="stopCount" class="count-pill">0</span></h2>
+      <div id="stopTabs" class="stop-tabs" role="tablist" aria-label="Stops"></div>
       <div id="stopListEditor"></div>
       <button id="btnAddStop" type="button" class="btn primary">➕ Stop එකක් එකතු කරන්න</button>
-      <p class="hint">අනුපිළිවෙලින් 1, 2, 3… කියලා සිතියමේයි මාර්ගයේයි පේනවා. ▲▼ බොත්තම් වලින් පිළිවෙල වෙනස් කරන්න.</p>
+      <p class="hint">ඉහළ tabs වලින් stop එක තෝරන්න — එකපාරට එක stop එකේ විස්තර විතරයි පේන්නේ. අනුපිළිවෙලින් 1, 2, 3… කියලා සිතියමේයි මාර්ගයේයි පේනවා. ▲▼ බොත්තම් වලින් පිළිවෙල වෙනස් කරන්න.</p>
     </section>
 
     <!-- Preview -->
@@ -152,6 +153,6 @@
   <script src="js/vendor/qrcode.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
-  <script src="js/studio.js?v=20261230-4"></script>
+  <script src="js/studio.js?v=20261230-5"></script>
 </body>
 </html>
