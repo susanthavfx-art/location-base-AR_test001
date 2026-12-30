@@ -173,6 +173,8 @@ textarea { resize: vertical; min-height: 56px; }
 #studioToast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- login gate ---------- */
+/* .btn වගේ display දෙන classes තිබ්බත් hidden සැමදාම effective වෙන්න */
+[hidden] { display: none !important; }
 .auth-gate { max-width: 480px; margin: 26px auto; padding: 0 18px; }
 #authGate[hidden] { display: none; }
 #studioMain[hidden] { display: none; }

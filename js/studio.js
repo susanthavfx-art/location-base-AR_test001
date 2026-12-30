@@ -278,11 +278,23 @@
         try { j = t ? JSON.parse(t) : null; } catch (e) {}
         if (!r.ok) {
           var msg = (j && (j.msg || j.message || j.error_description)) || ('HTTP ' + r.status);
-          throw new Error(msg);
+          throw new Error(translateAuthError(msg, r.status));
         }
         return j;
       });
     });
+  }
+  function translateAuthError(msg, status) {
+    var m = String(msg || '').toLowerCase();
+    if (m.indexOf('invalid login credentials') >= 0) return 'Email එක හෝ password එක වැරදියි — account එකක් නැත්නම් මුලින්ම "අලුත් account එකක් හදන්න" ඔබන්න';
+    if (m.indexOf('already registered') >= 0 || m.indexOf('already been registered') >= 0) return 'මේ email එකේ account එකක් දැනටමත් තියෙනවා — "Sign in" ඔබන්න';
+    if (m.indexOf('email not confirmed') >= 0) return 'Email එක තාම තහවුරු වෙලා නැහැ — inbox එකේ confirm link එකෙන් තහවුරු කරලා sign in වෙන්න';
+    if (m.indexOf('password should be') >= 0 || m.indexOf('at least 6') >= 0) return 'Password එක අඩුම අකුරු 6ක් ඕනේ';
+    if (m.indexOf('invalid') >= 0 && m.indexOf('email') >= 0) return 'Email address එක වැරදියි — හරි email එකක් දාන්න';
+    if (m.indexOf('signup') >= 0 && m.indexOf('disabled') >= 0) return 'දැනට අලුත් accounts හැදීම বন্ধයි — organizer ට කියන්න';
+    if (m.indexOf('rate') >= 0 || m.indexOf('too many') >= 0) return 'උත්සාහ වැඩියි — ටික වෙලාවකින් ආයෙත් උත්සාහ කරන්න';
+    if (status === 429) return 'උත්සාහ වැඩියි — ටික වෙලාවකින් ආයෙත් උත්සාහ කරන්න';
+    return msg || ('HTTP ' + status);
   }
   function sessionFromResponse(j) {
     if (j && j.access_token) {
@@ -847,6 +859,10 @@
     var info = $('authUserInfo'), outBtn = $('btnLogout');
     if (info) { info.hidden = !loggedIn; info.textContent = loggedIn ? ('👤 ' + (session.email || 'organizer')) : ''; }
     if (outBtn) outBtn.hidden = !loggedIn;
+    ['btnNewTour', 'btnImportCfg'].forEach(function (id) {
+      var b = $(id);
+      if (b) b.hidden = !loggedIn;
+    });
   }
   function setAuthStatus(msg, cls) {
     var el = $('authStatus');
@@ -980,6 +996,7 @@
       getSession: getSession,
       setSessionForTest: function (sess) { storeSession(sess); },
       parseJwtExp: parseJwtExp,
+      translateAuthError: translateAuthError,
       uploadFile: uploadFile,
       upsertTourRow: upsertTourRow,
       ensureFreshSession: ensureFreshSession
