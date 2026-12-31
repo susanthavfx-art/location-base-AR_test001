@@ -211,6 +211,32 @@ html, body {
 #mapPathSvg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #mapPathTodo { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 4; opacity: .85; }
 #mapPathDone { fill: none; stroke: #57e389; stroke-width: 3; opacity: .95; }
+#mapPathRoute { fill: none; stroke: #2196f3; stroke-width: 4; opacity: .95; stroke-linejoin: round; stroke-linecap: round; }
+#mapUserArrow {
+  position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+  background: #2196f3;
+  clip-path: polygon(50% 4%, 88% 46%, 64% 46%, 64% 96%, 36% 96%, 36% 46%, 12% 46%);
+  transform: translate(-50%,-50%);
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.5));
+}
+#leafletMap { position: absolute; inset: 0; z-index: 1; }
+.stop-pin-wrap { background: transparent; border: none; }
+.stop-pin {
+  width: 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800; color: #10240f;
+  background: rgba(255,255,255,.9); border: 2px solid rgba(0,0,0,.35);
+}
+.stop-pin.next { background: var(--accent); animation: mapPulse 1.4s infinite; }
+.stop-pin.done { background: #57e389; }
+.stop-pin.selected { border-color: #fff; box-shadow: 0 0 0 2px rgba(33,150,243,.7); }
+.user-arrow-wrap { background: transparent; border: none; }
+.user-arrow {
+  width: 30px; height: 30px; background: #2196f3;
+  clip-path: polygon(50% 4%, 88% 46%, 64% 46%, 64% 96%, 36% 96%, 36% 46%, 12% 46%);
+  filter: drop-shadow(0 1px 3px rgba(0,0,0,.55));
+  transform-origin: 50% 50%;
+}
 #mapMarkers { position: absolute; inset: 0; }
 .map-marker {
   position: absolute; transform: translate(-50%, -50%);

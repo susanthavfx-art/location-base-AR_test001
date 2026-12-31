@@ -39,6 +39,12 @@
   var navTarget = -1;         // nav mode එකේ යන stop එක (explicit)
   var stopRowEls = [];          // minimap ලිස්ට් එකේ පේළි references
   var markerEls = [];           // minimap marker references
+  var routeCache = null;        // {key, pts:[{lat,lon}], src, at, origin} — road route එක
+  var routeFetchBusy = false;
+  var routeNextCheckAt = 0;
+  var routeGroup = null, routeMesh = null;   // AR බිම් රේඛාව (worldGroup එකේ child)
+  var leafletMap = null, leafletRouteLine = null, leafletUserMarker = null, leafletStopMarkers = [];
+  var leafletFitted = false;
   var mediaPlayer = (typeof Audio !== 'undefined') ? new Audio() : null;
   var mediaKind = null;
   var popupKind = null;           // media popup එකේ දැනට විවෘත kind එක         // 'audio' | 'voice' | null
@@ -990,13 +996,19 @@
     }
     var userEl = $('mapUser');
     if (!userEl) return;
-    if (!state.smoothPos || !mapBoundsCache || !dinos.length) { userEl.hidden = true; return; }
-    userEl.hidden = false;
-    var pp = projectToMap(state.smoothPos.lat, state.smoothPos.lon);
-    userEl.style.left = pp.x + '%';
-    userEl.style.top = pp.y + '%';
-    var cone = $('mapUserCone');
-    if (cone) cone.style.transform = 'rotate(' + fmt(state.headingDeg || 0, 0) + 'deg)';
+    if (!state.smoothPos || !dinos.length) { userEl.hidden = true; return; }
+    if (leafletMap) {
+      updateLeafletUser();
+    } else if (mapBoundsCache) {
+      userEl.hidden = false;
+      var pp = projectToMap(state.smoothPos.lat, state.smoothPos.lon);
+      userEl.style.left = pp.x + '%';
+      userEl.style.top = pp.y + '%';
+      var cone = $('mapUserCone');
+      if (cone) cone.style.transform = 'rotate(' + fmt(state.headingDeg || 0, 0) + 'deg)';
+      var uarrow = $('mapUserArrow');
+      if (uarrow) uarrow.style.transform = 'translate(-50%,-50%) rotate(' + fmt(state.headingDeg || 0, 0) + 'deg)';
+    }
     stopRowEls.forEach(function (r, i) {
       var d = dinos[i];
       if (r && r.dist && d) {
@@ -1014,6 +1026,7 @@
     }
     var pts = dinos.map(function (d) { return d.anchor; });
     if (state.baseLoc) pts.push(state.baseLoc);
+    if (routeCache && routeCache.pts) routeCache.pts.forEach(function (pt) { pts.push(pt); });
     if (!pts.length) return { minLat: 6.99, maxLat: 7.01, minLng: 79.89, maxLng: 79.91 };
     var minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
     pts.forEach(function (pt) {
@@ -1059,6 +1072,8 @@
         .map(function (d) { return d.anchor; });
       doneL.setAttribute('points', donePts.length > 1 ? mapPointsAttr(donePts) : '');
     }
+    var routeL = $('mapPathRoute');
+    if (routeL) routeL.setAttribute('points', (routeCache && routeCache.pts && routeCache.pts.length > 1) ? mapPointsAttr(routeCache.pts) : '');
     var wrap = $('mapMarkers');
     markerEls = [];
     if (wrap) {
@@ -1095,6 +1110,13 @@
         (i === nx ? ' next' : '') +
         (i === selected ? ' selected' : '');
     });
+    if (leafletMap) {
+      leafletStopMarkers.forEach(function (mk, i) {
+        var d = dinos[i];
+        if (!d || !mk.setIcon) return;
+        mk.setIcon(leafletStopIcon(i, visitedIds.has(d.id), i === nx, i === selected));
+      });
+    }
   }
 
   function refreshStopList() {
@@ -1141,6 +1163,185 @@
     });
   }
 
+  // ---------- road route එක: OSRM පාර දිගේ, AR බිමෙත් රේඛාවක් විදිහට ----------
+  function enuFromLatLon(ref, pt) {
+    var dist = haversine(ref, pt), br = bearingTo(ref, pt) * DEG;
+    return { x: dist * Math.sin(br), z: -dist * Math.cos(br) };
+  }
+  function decimateRoutePts(pts, minM) {
+    if (!pts || pts.length < 3) return pts || [];
+    var out = [pts[0]];
+    for (var i = 1; i < pts.length - 1; i++) {
+      if (haversine(out[out.length - 1], pts[i]) >= minM) out.push(pts[i]);
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  function fetchJsonTimeout(url, ms) {
+    return Promise.race([
+      fetch(url),
+      new Promise(function (_, rej) { setTimeout(function () { rej(new Error('route timeout')); }, ms); })
+    ]).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    });
+  }
+  function osrmRoutePts(url) {
+    return fetchJsonTimeout(url, 9000).then(function (j) {
+      var coords = j && j.routes && j.routes[0] && j.routes[0].geometry && j.routes[0].geometry.coordinates;
+      if (!coords || coords.length < 2) throw new Error('no route');
+      return coords.map(function (c) { return { lat: +c[1], lon: +c[0] }; });
+    });
+  }
+  function fetchRoadRoute(from, to) {
+    var seg = from.lon + ',' + from.lat + ';' + to.lon + ',' + to.lat;
+    var q = '?overview=full&geometries=geojson';
+    return osrmRoutePts('https://routing.openstreetmap.de/routed-foot/route/v1/driving/' + seg + q)
+      .then(function (pts) { return { pts: decimateRoutePts(pts, 2), src: 'osrm-foot' }; })
+      .catch(function () {
+        return osrmRoutePts('https://router.project-osrm.org/route/v1/driving/' + seg + q)
+          .then(function (pts) { return { pts: decimateRoutePts(pts, 2), src: 'osrm-car' }; });
+      })
+      .catch(function () { return { pts: [from, to], src: 'straight' }; });
+  }
+  function currentRouteTarget() {
+    var ti = navTargetIndex();
+    return ti >= 0 ? dinos[ti] : null;
+  }
+  function maybeUpdateRoute() {
+    if (routeFetchBusy) return;
+    var nowMs = Date.now();
+    if (nowMs < routeNextCheckAt) return;
+    routeNextCheckAt = nowMs + 3000;
+    var t = currentRouteTarget();
+    if (!t || !state.smoothPos) { if (routeCache) applyRoute(null); return; }
+    var key = 'id:' + t.id;
+    var need = !routeCache || routeCache.key !== key;
+    if (!need && routeCache.origin) need = haversine(routeCache.origin, state.smoothPos) > 120;
+    if (!need && (nowMs - routeCache.at) > 120000) need = true;
+    if (!need) return;
+    routeFetchBusy = true;
+    var from = { lat: state.smoothPos.lat, lon: state.smoothPos.lon };
+    fetchRoadRoute(from, t.anchor).then(function (res) {
+      routeFetchBusy = false;
+      var t2 = currentRouteTarget();
+      if (!t2 || ('id:' + t2.id) !== key) { routeNextCheckAt = 0; return; }
+      applyRoute({ key: key, pts: res.pts, src: res.src, at: Date.now(), origin: from });
+    }).catch(function () {
+      routeFetchBusy = false;
+      routeNextCheckAt = Date.now() + 10000;
+    });
+  }
+  function applyRoute(r) {
+    routeCache = r;
+    buildRouteRibbon();
+    if (leafletMap) syncLeafletMap(true);
+    else buildMinimap();
+  }
+  function buildRouteRibbon() {
+    if (!routeGroup) { routeGroup = new THREE.Group(); worldGroup.add(routeGroup); }
+    if (routeMesh) {
+      routeGroup.remove(routeMesh);
+      if (routeMesh.geometry && routeMesh.geometry.dispose) routeMesh.geometry.dispose();
+      routeMesh = null;
+    }
+    if (!routeCache || !routeCache.pts || routeCache.pts.length < 2 || !state.baseLoc) { routeGroup.visible = false; return; }
+    var pts = decimateRoutePts(routeCache.pts, 3);
+    var halfW = 0.35, positions = [], indices = [];
+    for (var i = 0; i < pts.length; i++) {
+      var e = enuFromLatLon(state.baseLoc, pts[i]);
+      var pPrev = enuFromLatLon(state.baseLoc, pts[Math.max(0, i - 1)]);
+      var pNext = enuFromLatLon(state.baseLoc, pts[Math.min(pts.length - 1, i + 1)]);
+      var dx = pNext.x - pPrev.x, dz = pNext.z - pPrev.z;
+      var len = Math.hypot(dx, dz) || 1;
+      var px = -dz / len * halfW, pz = dx / len * halfW;
+      positions.push(e.x + px, 0.15, e.z + pz, e.x - px, 0.15, e.z - pz);
+      if (i > 0) {
+        var a = (i - 1) * 2, b = a + 1, c = i * 2, d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    var mat = new THREE.MeshBasicMaterial({ color: 0x29b6f6, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    routeMesh = new THREE.Mesh(geo, mat);
+    routeGroup.add(routeMesh);
+    routeGroup.visible = true;
+  }
+  function updateRouteGroupPos() {
+    if (!routeGroup) return;
+    routeGroup.visible = !!(routeCache && routeCache.pts && routeCache.pts.length > 1);
+    if (!routeGroup.visible || !state.baseLoc || !state.smoothPos) return;
+    var e = enuFromLatLon(state.smoothPos, state.baseLoc);
+    routeGroup.position.set(e.x, 0, e.z);
+  }
+
+  // ---------- Leaflet සිතියම (ඇත්ත පාරවල්) + route line + user arrow ----------
+  function leafletEnabled() {
+    return !!(window.L && L.map && !tourCfg.mapImage);
+  }
+  function initLeafletMap() {
+    if (leafletMap) return leafletMap;
+    if (!leafletEnabled()) return null;
+    var el = $('leafletMap');
+    if (!el) return null;
+    leafletMap = L.map(el, { zoomControl: true, attributionControl: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '(c) OpenStreetMap contributors' }).addTo(leafletMap);
+    leafletRouteLine = L.polyline([], { color: '#2196f3', weight: 6, opacity: 0.9 }).addTo(leafletMap);
+    el.hidden = false;
+    ['mapPathSvg', 'mapMarkers', 'mapUser', 'mapImg'].forEach(function (id) {
+      var n = $(id); if (n) n.hidden = true;
+    });
+    return leafletMap;
+  }
+  function leafletStopIcon(i, done, isNext, isSel) {
+    var cls = 'stop-pin' + (done ? ' done' : '') + (isNext ? ' next' : '') + (isSel ? ' selected' : '');
+    return L.divIcon({ className: 'stop-pin-wrap', html: '<div class="' + cls + '">' + (done ? '✓' : (i + 1)) + '</div>', iconSize: [28, 28], iconAnchor: [14, 14] });
+  }
+  function fitLeafletBounds() {
+    if (!leafletMap) return;
+    var pts = dinos.map(function (d) { return [d.anchor.lat, d.anchor.lon]; });
+    if (routeCache && routeCache.pts) routeCache.pts.forEach(function (p) { pts.push([p.lat, p.lon]); });
+    if (state.smoothPos) pts.push([state.smoothPos.lat, state.smoothPos.lon]);
+    if (!pts.length) return;
+    try { leafletMap.fitBounds(L.latLngBounds(pts), { padding: [36, 36] }); } catch (e) {}
+  }
+  function updateLeafletUser() {
+    if (!leafletMap || !state.smoothPos) return;
+    if (!leafletUserMarker) {
+      leafletUserMarker = L.marker([state.smoothPos.lat, state.smoothPos.lon], {
+        icon: L.divIcon({ className: 'user-arrow-wrap', html: '<div class="user-arrow"></div>', iconSize: [30, 30], iconAnchor: [15, 15] }),
+        interactive: false, keyboard: false
+      }).addTo(leafletMap);
+    }
+    leafletUserMarker.setLatLng([state.smoothPos.lat, state.smoothPos.lon]);
+    try {
+      var elx = leafletUserMarker.getElement && leafletUserMarker.getElement();
+      var inner = elx && elx.querySelector ? elx.querySelector('.user-arrow') : null;
+      if (inner) inner.style.transform = 'rotate(' + fmt(state.headingDeg || 0, 0) + 'deg)';
+    } catch (e) {}
+  }
+  function syncLeafletMap(fit) {
+    var m = initLeafletMap();
+    if (!m) return;
+    try { m.invalidateSize(); } catch (e) {}
+    if (leafletRouteLine) {
+      var ll = (routeCache && routeCache.pts) ? routeCache.pts.map(function (p) { return [p.lat, p.lon]; }) : [];
+      leafletRouteLine.setLatLngs(ll);
+    }
+    leafletStopMarkers.forEach(function (mk) { try { m.removeLayer(mk); } catch (e) {} });
+    leafletStopMarkers = [];
+    var nx = nextStopIndex();
+    dinos.forEach(function (d, i) {
+      var mk = L.marker([d.anchor.lat, d.anchor.lon], { icon: leafletStopIcon(i, visitedIds.has(d.id), i === nx, i === selected) }).addTo(m);
+      (function (idx) { mk.on('click', function () { selectDino(idx); }); })(i);
+      leafletStopMarkers.push(mk);
+    });
+    updateLeafletUser();
+    if (fit || !leafletFitted) { fitLeafletBounds(); leafletFitted = true; }
+  }
+
   // ---------- guided navigation: දුර නම් full-screen map එක, ලඟ නම් AR ----------
   function arEnterRadius(d) {
     var r = (d && d.checkRadiusM) || CHECK_RADIUS || 10;
@@ -1169,6 +1370,7 @@
         title.textContent = '🗺️ නැවතුම් සිතියම';
       }
     }
+    if (panel && !panel.hidden) syncLeafletMap(false);
   }
   function enterNavMode() {
     if (dinos.length < 2) return;
@@ -1663,9 +1865,10 @@
     var t = clock.elapsedTime;
     updateCamera(dt);
     updateDinos(t, dt);
+    updateRouteGroupPos();
     frame++;
     if (frame % 6 === 0) { updateFocusCard(); updateCompass(); updateTourUI(); }
-    if (frame % 30 === 0) updateLocReadout();
+    if (frame % 30 === 0) { updateLocReadout(); maybeUpdateRoute(); }
     renderer.render(scene, camera);
   }
 
@@ -1722,6 +1925,9 @@
       };
     },
     toggleMap: toggleMap,
-    buildMinimap: buildMinimap
+    buildMinimap: buildMinimap,
+    getRoute: function () { return routeCache; },
+    maybeUpdateRoute: maybeUpdateRoute,
+    leafletMap: function () { return leafletMap; }
   };
 })();

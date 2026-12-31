@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#0b1d12">
   <title>ඔබේ වීදියේ ඩයිනොසර් — Location AR</title>
-  <link rel="stylesheet" href="css/style.css?v=20261230-10">
+  <link rel="stylesheet" href="css/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css?v=20261230-11">
 </head>
 <body>
   <div id="app">
@@ -82,14 +83,17 @@
         <button id="btnMapClose" type="button" aria-label="වසන්න">✕</button>
       </div>
       <div id="mapBody">
+        <div id="leafletMap" hidden></div>
         <img id="mapImg" alt="" hidden>
         <svg id="mapPathSvg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <polyline id="mapPathTodo" vector-effect="non-scaling-stroke"></polyline>
           <polyline id="mapPathDone" vector-effect="non-scaling-stroke"></polyline>
+          <polyline id="mapPathRoute" vector-effect="non-scaling-stroke"></polyline>
         </svg>
         <div id="mapMarkers"></div>
         <div id="mapUser" hidden>
           <div id="mapUserCone"></div>
+          <div id="mapUserArrow"></div>
           <div id="mapUserDot"></div>
         </div>
       </div>
@@ -160,6 +164,7 @@
   <script src="js/supabase-config.js"></script>
   <script src="js/tour-remote.js"></script>
   <script src="js/dino.js"></script>
-  <script src="js/app.js?v=20261230-13"></script>
+  <script src="js/vendor/leaflet/leaflet.js"></script>
+  <script src="js/app.js?v=20261230-14"></script>
 </body>
 </html>
