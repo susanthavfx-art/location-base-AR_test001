@@ -340,6 +340,10 @@
 
     if (spec.glb) loadGLBModel(spec, model, fallback, entry);
     else if (spec.boardImage || spec.boardText) loadBoard(spec, model, fallback, entry);
+    else if (GUIDE_MODE && tourCfg.guideGlb) {
+      var gs = Object.assign({}, spec, { glb: tourCfg.guideGlb, guideFit: true, targetLengthM: 0, maxHeightM: 3.8 });
+      loadGLBModel(gs, model, fallback, entry);
+    }
     return entry;
   }
 
@@ -501,8 +505,11 @@
       var center = box.getCenter(new THREE.Vector3());
       var len = Math.max(size.x, size.z) || 1;
       var s = spec.targetLengthM ? spec.targetLengthM / len : 1;
-      var maxH = spec.maxHeightM || 3.8;
-      if (size.y * s > maxH) s = maxH / (size.y || 1);
+      if (spec.guideFit && size.y) s = 1.75 / size.y;
+      else {
+        var maxH = spec.maxHeightM || 3.8;
+        if (size.y * s > maxH) s = maxH / (size.y || 1);
+      }
       scene.position.set(-center.x, -box.min.y, -center.z);   // මැද + පොළොවෙහි (y=0)
 
       var wrap = new THREE.Group();
@@ -1421,10 +1428,14 @@
   function guideSpeak(d) {
     var idx = dinos.indexOf(d);
     if (idx >= 0) selectDino(idx);
-    openMediaPopup('guide');
     var spec = d.spec || {};
-    if (spec.voice) toggleMedia('voice', spec.voice);
-    else if (spec.audio) toggleMedia('audio', spec.audio);
+    var hasGuide = spec.guideTransport || spec.guideTicket || spec.guideHours || spec.gameSay || spec.desc;
+    if (hasGuide) {
+      openMediaPopup('guide');
+      if (spec.voice) toggleMedia('voice', spec.voice);
+      else if (spec.audio) toggleMedia('audio', spec.audio);
+    } else if (spec.voice) openMediaPopup('voice');
+    else if (spec.audio) openMediaPopup('audio');
   }
   function updateGameTriggers() {
     if (!GAME_MODE && !GUIDE_MODE) return;
@@ -1434,7 +1445,7 @@
       if (d.distance <= trig) {
         if (!spokenIds.has(d.id)) {
           spokenIds.add(d.id);
-          if (d.spec && d.spec.autoSpeak) { if (GUIDE_MODE) guideSpeak(d); else gameSpeak(d); }
+          if (d.spec && (d.spec.autoSpeak || GUIDE_MODE)) { if (GUIDE_MODE) guideSpeak(d); else gameSpeak(d); }
           if (GAME_MODE && d.spec && !d.spec.pickable) claimGameStop(d);
         }
       } else if (d.distance > trig * 2) {
