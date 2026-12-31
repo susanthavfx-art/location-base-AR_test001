@@ -46,6 +46,7 @@
   var leafletMap = null, leafletRouteLine = null, leafletUserMarker = null, leafletStopMarkers = [];
   var leafletFitted = false;
   var GAME_MODE = false;        // tourCfg.type === 'game' නම් true
+  var GUIDE_MODE = false;       // tourCfg.type === 'guide' නම් true
   var LS_GAME = 'dinoAR.game.default';
   var gameState = { points: 0, collected: {}, awards: [] };
   var spokenIds = new Set();    // character කතා කරපු stops (ළඟින් ගියාම ආයෙත් arm වෙනවා)
@@ -147,6 +148,11 @@
       boardText: m.boardText || null,
       boardColor: m.boardColor || null,
       boardWidthM: m.boardWidthM || 0,
+      video: m.video || null,
+      videoLink: m.videoLink || null,
+      guideTransport: m.guideTransport || null,
+      guideTicket: m.guideTicket || null,
+      guideHours: m.guideHours || null,
       gamePoints: +m.gamePoints || 0,
       gameAward: m.gameAward || null,
       gameSay: m.gameSay || null,
@@ -166,6 +172,7 @@
     TOUR_ID = tourCfg.id || 'default';
     LS_VISITED = 'dinoAR.visited.' + TOUR_ID;
     GAME_MODE = tourCfg.type === 'game';
+    GUIDE_MODE = tourCfg.type === 'guide';
     LS_GAME = 'dinoAR.game.' + TOUR_ID;
     loadGameState();
     CHECK_RADIUS = tourCfg.checkRadiusM || 10;
@@ -1411,16 +1418,24 @@
     else if (spec.audio) openMediaPopup('audio');
     else if (spec.gameSay || spec.desc) openMediaPopup('text');
   }
+  function guideSpeak(d) {
+    var idx = dinos.indexOf(d);
+    if (idx >= 0) selectDino(idx);
+    openMediaPopup('guide');
+    var spec = d.spec || {};
+    if (spec.voice) toggleMedia('voice', spec.voice);
+    else if (spec.audio) toggleMedia('audio', spec.audio);
+  }
   function updateGameTriggers() {
-    if (!GAME_MODE) return;
+    if (!GAME_MODE && !GUIDE_MODE) return;
     dinos.forEach(function (d) {
       if (!d || !isFinite(d.distance)) return;
       var trig = (d.spec && d.spec.triggerRadiusM) || d.checkRadiusM || CHECK_RADIUS || 10;
       if (d.distance <= trig) {
         if (!spokenIds.has(d.id)) {
           spokenIds.add(d.id);
-          if (d.spec && d.spec.autoSpeak) gameSpeak(d);
-          if (d.spec && !d.spec.pickable) claimGameStop(d);
+          if (d.spec && d.spec.autoSpeak) { if (GUIDE_MODE) guideSpeak(d); else gameSpeak(d); }
+          if (GAME_MODE && d.spec && !d.spec.pickable) claimGameStop(d);
         }
       } else if (d.distance > trig * 2) {
         spokenIds.delete(d.id);
@@ -1559,6 +1574,9 @@
     if (icImage) icImage.hidden = !spec.image;
     if (icAudio) icAudio.hidden = !spec.audio;
     if (icVoice) icVoice.hidden = !spec.voice;
+    var icVideo = $('icVideo'), icGuide = $('icGuide');
+    if (icVideo) icVideo.hidden = !(spec.video || spec.videoLink);
+    if (icGuide) icGuide.hidden = !(spec.guideTransport || spec.guideTicket || spec.guideHours);
     if (icLink) {
       icLink.hidden = !spec.link;
       if (spec.link) { icLink.href = spec.link; icLink.title = spec.linkLabel || 'තව දැනගන්න'; }
@@ -1571,7 +1589,7 @@
     var rail = $('iconRail');
     if (!rail) return;
     var any = false;
-    ['icText', 'icImage', 'icAudio', 'icVoice', 'icLink', 'icAnim'].forEach(function (id) {
+    ['icText', 'icImage', 'icAudio', 'icVoice', 'icLink', 'icAnim', 'icVideo', 'icGuide'].forEach(function (id) {
       var el = $(id);
       if (el && !el.hidden) any = true;
     });
@@ -1607,7 +1625,18 @@
   function closeMediaPopup() {
     var pop = $('mediaPopup');
     if (pop) pop.hidden = true;
+    var pbody = $('popupBody');
+    if (pbody && pbody.querySelectorAll) {
+      var vids = pbody.querySelectorAll('video');
+      for (var vi = 0; vi < vids.length; vi++) { try { vids[vi].pause(); } catch (e) {} }
+    }
+    if (mediaPlayer && !mediaPlayer.paused) mediaPlayer.pause();
     popupKind = null;
+  }
+  function youtubeId(url) {
+    if (!url) return null;
+    var m = String(url).match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{6,})/);
+    return m ? m[1] : null;
   }
   function syncPopupPlay() {
     var b = $('popupPlayBtn');
@@ -1673,6 +1702,45 @@
     } else if (kind === 'anim') {
       title.textContent = '🎬 Animation — ' + nm;
       renderAnimPopupBody(d);
+    } else if (kind === 'guide') {
+      title.textContent = '🧭 ' + nm;
+      var intro = spec.gameSay || spec.desc;
+      if (intro) {
+        var gp = document.createElement('p'); gp.className = 'popup-text'; gp.textContent = intro;
+        body.appendChild(gp);
+      }
+      [['🚌', spec.guideTransport], ['🎟️', spec.guideTicket], ['🕐', spec.guideHours]].forEach(function (row) {
+        if (!row[1]) return;
+        var r = document.createElement('div'); r.className = 'guide-row';
+        var gi = document.createElement('span'); gi.className = 'gi'; gi.textContent = row[0];
+        var gt = document.createElement('span'); gt.textContent = row[1];
+        r.appendChild(gi); r.appendChild(gt); body.appendChild(r);
+      });
+      var vurl2 = spec.voice || spec.audio;
+      if (vurl2) {
+        var gb2 = document.createElement('button'); gb2.type = 'button';
+        gb2.className = 'media-btn popup-play'; gb2.id = 'popupPlayBtn';
+        gb2.addEventListener('click', function () { toggleMedia(spec.voice ? 'voice' : 'audio', vurl2); });
+        body.appendChild(gb2);
+        syncPopupPlay();
+      }
+    } else if (kind === 'video') {
+      title.textContent = '🎞️ ' + nm;
+      var vlink = spec.videoLink || spec.video || '';
+      var yid = youtubeId(vlink);
+      if (yid) {
+        var fr = document.createElement('iframe');
+        fr.className = 'popup-video';
+        fr.src = 'https://www.youtube-nocookie.com/embed/' + yid;
+        fr.setAttribute('allow', 'accelerometer; autoplay; encrypted-media; picture-in-picture');
+        fr.allowFullscreen = true;
+        body.appendChild(fr);
+      } else if (vlink) {
+        var vd = document.createElement('video');
+        vd.className = 'popup-video';
+        vd.controls = true; vd.playsInline = true; vd.src = vlink;
+        body.appendChild(vd);
+      }
     } else { popupKind = null; return; }
     pop.hidden = false;
   }
@@ -1825,6 +1893,10 @@
     if (icVoice) icVoice.addEventListener('click', function () { openMediaPopup('voice'); });
     var icAnim = $('icAnim');
     if (icAnim) icAnim.addEventListener('click', function () { openMediaPopup('anim'); });
+    var icVideo = $('icVideo');
+    if (icVideo) icVideo.addEventListener('click', function () { openMediaPopup('video'); });
+    var icGuide = $('icGuide');
+    if (icGuide) icGuide.addEventListener('click', function () { openMediaPopup('guide'); });
     var popupCloseBtn = $('popupClose');
     if (popupCloseBtn) popupCloseBtn.addEventListener('click', function () { stopMedia(); closeMediaPopup(); });
     var mediaPopupEl = $('mediaPopup');
@@ -2015,6 +2087,7 @@
     getRoute: function () { return routeCache; },
     getGame: function () { return gameState; },
     claimGameStop: claimGameStop,
+    openMediaPopup: openMediaPopup,
     updateGameTriggers: updateGameTriggers,
     maybeUpdateRoute: maybeUpdateRoute,
     leafletMap: function () { return leafletMap; }
