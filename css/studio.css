@@ -358,7 +358,7 @@ textarea { resize: vertical; min-height: 56px; }
 .map-fallback-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
 .map-fallback-row input { padding: 7px 9px; }
 
-.type-chooser { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 12px; }
+.type-chooser { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 12px; }
 .type-card {
   border: 2px solid #d8d2e8; background: #fbf9ff; border-radius: 14px;
   padding: 12px 10px; font-size: 16px; font-weight: 800; color: #241b3a;
@@ -371,3 +371,10 @@ textarea { resize: vertical; min-height: 56px; }
 .game-fields[hidden] { display: none; }
 .game-fields-title { font-weight: 800; color: #8a6d1f; }
 .game-fields .check-row { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
+
+.guide-settings { background: #eef8f2; border: 1px solid #9fd8bb; border-radius: 12px; padding: 4px 12px; margin-bottom: 12px; }
+.guide-fields { border: 1.5px dashed #2e9e77; background: #f2fbf6; border-radius: 12px; padding: 10px 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.guide-fields[hidden] { display: none; }
+.guide-fields-title { font-weight: 800; color: #1c6b4e; }
+.guide-fields .check-row { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
+@media (max-width: 560px) { .type-chooser { grid-template-columns: 1fr; } }

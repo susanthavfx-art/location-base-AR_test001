@@ -114,7 +114,8 @@
       desc: '', image: '', audio: '', voice: '', link: '', linkLabel: '', checkRadiusM: 0,
       animClip: '', animKeys: null,
       boardImage: '', boardText: '', boardColor: '#ffd23f', boardWidthM: 4,
-      gamePoints: 0, gameAward: '', gameSay: '', autoSpeak: false, triggerRadiusM: 0, pickable: false
+      gamePoints: 0, gameAward: '', gameSay: '', autoSpeak: false, triggerRadiusM: 0, pickable: false,
+      video: '', videoLink: '', guideTransport: '', guideTicket: '', guideHours: ''
     };
   }
   function normalizeImported(cfg) {
@@ -154,6 +155,11 @@
       s.autoSpeak = !!m.autoSpeak;
       s.triggerRadiusM = +m.triggerRadiusM || 0;
       s.pickable = !!m.pickable;
+      s.video = m.video || '';
+      s.videoLink = m.videoLink || '';
+      s.guideTransport = m.guideTransport || '';
+      s.guideTicket = m.guideTicket || '';
+      s.guideHours = m.guideHours || '';
       s.lat = (m.lat != null ? +m.lat : null);
       s.lon = (m.lon != null ? +m.lon : null);
       if (s.lat == null && m.bearingDeg != null && c.location) {
@@ -220,6 +226,12 @@
     if (m.autoSpeak) s.autoSpeak = true;
     if (m.triggerRadiusM) s.triggerRadiusM = +m.triggerRadiusM;
     if (m.pickable) s.pickable = true;
+    var videoV = resolveAsset(i, 'video', m.video, mode, opts);
+    if (videoV) s.video = videoV;
+    if (m.videoLink) s.videoLink = m.videoLink;
+    if (m.guideTransport) s.guideTransport = m.guideTransport;
+    if (m.guideTicket) s.guideTicket = m.guideTicket;
+    if (m.guideHours) s.guideHours = m.guideHours;
     return s;
   }
   function buildConfig(cfg, mode, opts) {
@@ -231,7 +243,7 @@
       mapImage: resolveMapValue(cfg, mode, opts),
       mapBounds: (cfg.tour && cfg.tour.mapBounds) || null,
       mapOpen: !cfg.tour || cfg.tour.mapOpen !== false,
-      type: (cfg.tour && cfg.tour.type === 'game') ? 'game' : 'tour'
+      type: (cfg.tour && ['game', 'guide'].indexOf(cfg.tour.type) >= 0) ? cfg.tour.type : 'tour'
     };
     if (cfg.tour && cfg.tour.subtitle) tour.subtitle = cfg.tour.subtitle;
     if (cfg.tour && cfg.tour.emoji) tour.emoji = cfg.tour.emoji;
@@ -447,20 +459,28 @@
     ['fMinLat', 'fMaxLat', 'fMinLng', 'fMaxLng'].forEach(function (id) { $(id).disabled = auto; });
   }
   function applyTourTypeUI() {
-    var isGame = !!(state.tour && state.tour.type === 'game');
-    var tb = $('typeBtnTour'), gb = $('typeBtnGame');
+    var tp = (state.tour && state.tour.type) || 'tour';
+    var isGame = tp === 'game', isGuide = tp === 'guide';
+    var tb = $('typeBtnTour'), gb = $('typeBtnGame'), ub = $('typeBtnGuide');
     if (tb) {
-      tb.classList.toggle('active', !isGame);
+      tb.classList.toggle('active', tp === 'tour');
       if (!tb._typeWired) { tb._typeWired = true; tb.addEventListener('click', function () { setTourType('tour'); }); }
     }
     if (gb) {
       gb.classList.toggle('active', isGame);
       if (!gb._typeWired) { gb._typeWired = true; gb.addEventListener('click', function () { setTourType('game'); }); }
     }
+    if (ub) {
+      ub.classList.toggle('active', isGuide);
+      if (!ub._typeWired) { ub._typeWired = true; ub.addEventListener('click', function () { setTourType('guide'); }); }
+    }
     var gs = $('gameSettings');
     if (gs) gs.hidden = !isGame;
+    var us = $('guideSettings');
+    if (us) us.hidden = !isGuide;
     if (document.querySelectorAll) {
       document.querySelectorAll('.game-fields').forEach(function (n) { n.hidden = !isGame; });
+      document.querySelectorAll('.guide-fields').forEach(function (n) { n.hidden = !isGuide; });
     }
   }
   function setTourType(tp) {
@@ -468,7 +488,7 @@
     applyTourTypeUI();
     renderStops();
     saveDraft();
-    if (typeof toast === 'function') toast(tp === 'game' ? '🎮 Game mode ON — හැම stop එකකම game fields පිරවන්න' : '🎉 Tour mode — game fields සැඟවී තියෙනවා');
+    if (typeof toast === 'function') toast(tp === 'game' ? '🎮 Game mode ON — හැම stop එකකම game fields පිරවන්න' : (tp === 'guide' ? '🧭 Guide mode ON — හැම stop එකකම guide විස්තරය පිරවන්න' : '🎉 Tour mode — game/guide fields සැඟවී තියෙනවා'));
   }
   function syncTourForm() {
     $('fTourId').value = state.tour.id || '';
@@ -523,6 +543,7 @@
   var FILE_FIELDS = [
     { key: 'glb', labelEn: 'GLB model', labelSi: 'GLB model', accept: '.glb,model/gltf-binary' },
     { key: 'board', labelEn: 'Board image (PNG/GIF, animated ok)', labelSi: 'බෝඩ් image එක (PNG/GIF, animated පුළුවන්)', accept: 'image/png,image/gif,image/webp,image/apng,image/*' },
+    { key: 'video', labelEn: 'Video (mp4/webm)', labelSi: 'වීඩියෝ එක (mp4/webm)', accept: 'video/mp4,video/webm,video/*,.mp4,.webm' },
     { key: 'image', labelEn: 'Photo', labelSi: 'ඡායාරූපය', accept: 'image/*' },
     { key: 'audio', labelEn: 'Animal sound (mp3)', labelSi: 'සතාගේ හඬ (mp3)', accept: 'audio/*' },
     { key: 'voice', labelEn: 'Narration voice (mp3)', labelSi: 'විස්තර හඬ (mp3)', accept: 'audio/*' }
@@ -572,6 +593,15 @@
         '<label>' + t('Trigger radius (m, 0 = stop radius)', 'Trigger දුර (m, 0 = stop දුර)') + '<input type="number" min="0" step="any" class="f-trigger" data-field="triggerRadiusM" value="' + (m.triggerRadiusM || 0) + '"></label>' +
         '<label class="check-row"><input type="checkbox" class="f-autospeak" data-field="autoSpeak"' + (m.autoSpeak ? ' checked' : '') + '> ' + t('Character speaks automatically on arrival (🎙️ voice file above, or the text)', 'ළඟට ආපු ගමන් character auto කතා කරනවා (ඉහළ 🎙️ voice file එක, නැත්නම් text එක)') + '</label>' +
         '<label class="check-row"><input type="checkbox" class="f-pickable" data-field="pickable"' + (m.pickable ? ' checked' : '') + '> ' + t('Collect by tapping the model in AR', 'AR එකේදි model එක tap කරලා collect කරනවා') + '</label>' +
+        '</div>' +
+        '<div class="guide-fields" ' + ((state.tour && state.tour.type === 'guide') ? '' : 'hidden') + '>' +
+        '<div class="guide-fields-title">🧭 ' + t('Guide — this stop', 'Guide — මේ stop එක') + '</div>' +
+        '<label>' + t('How to get to the next place (bus / train)', 'ඊළඟ තැනට යන විදිහ (බස් / ට්‍රේන්)') + '<input type="text" class="f-gtransport" data-field="guideTransport" placeholder="219 bus to Kandy · 2 km walk" value="' + esc(m.guideTransport || '') + '"></label>' +
+        '<label>' + t('Ticket price', 'ටිකට් ගාණ') + '<input type="text" class="f-gticket" data-field="guideTicket" placeholder="Rs 500 · children free" value="' + esc(m.guideTicket || '') + '"></label>' +
+        '<label>' + t('Opening hours / best time', 'විවෘත වෙලාවල් / හොඳම වෙලාව') + '<input type="text" class="f-ghours" data-field="guideHours" placeholder="9 am – 5 pm · sunrise is best" value="' + esc(m.guideHours || '') + '"></label>' +
+        '<label>' + t('Video link (YouTube, optional — or use the Video file above)', 'වීඩියෝ link එක (YouTube, කැමති නම් — නැත්නම් ඉහළ Video file එක)') + '<input type="text" class="f-videolink" data-field="videoLink" placeholder="https://youtu.be/..." value="' + esc(m.videoLink || '') + '"></label>' +
+        '<label class="check-row"><input type="checkbox" class="f-autospeak-g" data-field="autoSpeak"' + (m.autoSpeak ? ' checked' : '') + '> ' + t('Narrate automatically on arrival (🎙️ voice file + 🧭 card)', 'ළඟට ආපු ගමන් auto විස්තර කරනවා (🎙️ voice file එක + 🧭 card එක)') + '</label>' +
+        '<label>' + t('Trigger radius (m, 0 = stop radius)', 'Trigger දුර (m, 0 = stop දුර)') + '<input type="number" min="0" step="any" class="f-trigger-g" data-field="triggerRadiusM" value="' + (m.triggerRadiusM || 0) + '"></label>' +
         '</div>' +
         '<label>' + t('Length target (m)', 'දිග target (m)') + '<input type="number" step="any" class="f-tlen" data-field="targetLengthM" value="' + (m.targetLengthM || '') + '"></label>' +
         '<label>' + t('Max height (m)', 'උස උපරිම max (m)') + '<input type="number" step="any" class="f-maxh" data-field="maxHeightM" value="' + (m.maxHeightM || '') + '"></label>' +
@@ -752,7 +782,7 @@
     }
     c.lat = null; c.lon = null; c.yawDeg = null; // GPS තැන අලුත් event එකට හදන්න ඕනේ
     var ni = state.models.length;
-    ['glb', 'image', 'audio', 'voice', 'board'].forEach(function (f) {
+    ['glb', 'image', 'audio', 'voice', 'board', 'video'].forEach(function (f) {
       if (filesIndex != null && files[filesIndex + ':' + f]) files[ni + ':' + f] = files[filesIndex + ':' + f];
     });
     state.models.push(c);
