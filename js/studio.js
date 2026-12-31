@@ -180,6 +180,14 @@
     }
     return current || '';
   }
+  function resolveGuideValue(cfg, mode, opts) {
+    var f = opts.files ? opts.files['guide'] : null;
+    if (f) {
+      if (mode === 'remote') return opts.urlFor('guide', 'glb', f);
+      return 'Models/' + sanitizeFileName(f.name);
+    }
+    return (cfg.tour && cfg.tour.guideGlb) || '';
+  }
   function resolveMapValue(cfg, mode, opts) {
     var f = opts.files ? opts.files['map'] : null;
     if (f) {
@@ -243,7 +251,8 @@
       mapImage: resolveMapValue(cfg, mode, opts),
       mapBounds: (cfg.tour && cfg.tour.mapBounds) || null,
       mapOpen: !cfg.tour || cfg.tour.mapOpen !== false,
-      type: (cfg.tour && ['game', 'guide'].indexOf(cfg.tour.type) >= 0) ? cfg.tour.type : 'tour'
+      type: (cfg.tour && ['game', 'guide'].indexOf(cfg.tour.type) >= 0) ? cfg.tour.type : 'tour',
+      guideGlb: resolveGuideValue(cfg, mode, opts)
     };
     if (cfg.tour && cfg.tour.subtitle) tour.subtitle = cfg.tour.subtitle;
     if (cfg.tour && cfg.tour.emoji) tour.emoji = cfg.tour.emoji;
@@ -508,6 +517,15 @@
       $('fMinLng').value = mb.minLng; $('fMaxLng').value = mb.maxLng;
     }
     updateMapFileName();
+    updateGuideFileName();
+  }
+  function updateGuideFileName() {
+    var el = $('guideFileName');
+    if (!el) return;
+    var f = files['guide'];
+    if (f) el.textContent = '🧍 ' + f.name;
+    else if (state.tour && state.tour.guideGlb) el.textContent = '🧍 ' + shortPath(state.tour.guideGlb);
+    else el.textContent = 'Character එකක් තෝරා නැහැ — තමන්ගේ model එක නැති stop වලට සාමාන්‍ය figure එක පෙන්වනවා';
   }
   function updateMapFileName() {
     var el = $('mapFileName');
@@ -748,7 +766,9 @@
     renderStops(); saveDraft(); loadPreviewForStop(selectedStop);
   }
   function addStop() {
-    state.models.push(blankStop(state.models.length + 1));
+    var ns = blankStop(state.models.length + 1);
+    if (state.tour && state.tour.type === 'guide') ns.autoSpeak = true; // guide mode එකේ narration default ON
+    state.models.push(ns);
     selectedStop = state.models.length - 1;
     renderStops(); saveDraft();
     toast('➕ Stop ' + state.models.length + ' එකතු කළා');
@@ -1202,7 +1222,12 @@
   function loadPreviewForStop(i) {
     var m = state.models[i];
     if (!m) return;
-    loadModelIntoPreview(m, files[i + ':glb'], i, { kind: 'stop', index: i, key: curLibKey(i, m) }, files[i + ':board']);
+    var useM = m, f = files[i + ':glb'];
+    if (!f && !m.glb && state.tour && state.tour.type === 'guide' && (files['guide'] || state.tour.guideGlb)) {
+      useM = Object.assign({}, m, { glb: state.tour.guideGlb || '', guideFit: true });
+      f = files['guide'] || null;
+    }
+    loadModelIntoPreview(useM, f, i, { kind: 'stop', index: i, key: curLibKey(i, m) }, files[i + ':board']);
   }
   function previewLibrarySpec(spec, filesIndex, entryKey) {
     var f = filesIndex != null ? files[filesIndex + ':glb'] : null;
@@ -1256,8 +1281,11 @@
       var center = box.getCenter(new THREE.Vector3());
       var len = Math.max(size.x, size.z) || 1;
       var s = m.targetLengthM ? m.targetLengthM / len : 1;
-      var maxH = m.maxHeightM || 3.8;
-      if (size.y * s > maxH) s = maxH / (size.y || 1);
+      if (m.guideFit && size.y) s = 1.75 / size.y;
+      else {
+        var maxH = m.maxHeightM || 3.8;
+        if (size.y * s > maxH) s = maxH / (size.y || 1);
+      }
       scene.position.set(-center.x, -box.min.y, -center.z);
       var wrapG = new THREE.Group();
       wrapG.add(scene);
@@ -2017,6 +2045,10 @@
     $('fMapFile').addEventListener('change', function () {
       var f = this.files && this.files[0];
       if (f) { files['map'] = f; updateMapFileName(); saveDraft(); }
+    });
+    $('fGuideFile').addEventListener('change', function () {
+      var f = this.files && this.files[0];
+      if (f) { files['guide'] = f; updateGuideFileName(); saveDraft(); loadPreviewForStop(selectedStop); }
     });
     $('btnBaseGps').addEventListener('click', function () {
       captureGps(function (lat, lon) {
