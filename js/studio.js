@@ -102,7 +102,7 @@
     return {
       location: { lat: 7.08839, lon: 79.92019 },
       radiusM: 80, yawOffsetDeg: 0, mirror: false, invertPitch: false, smooth: 0.22,
-      tour: { id: 'my-tour', title: 'ඔබේ වීදියේ ඩයිනොසර්', subtitle: '', emoji: '', checkRadiusM: 10, mapImage: '', mapBounds: null, mapOpen: true },
+      tour: { id: 'my-tour', title: 'ඔබේ වීදියේ ඩයිනොසර්', subtitle: '', emoji: '', checkRadiusM: 10, mapImage: '', mapBounds: null, mapOpen: true, type: 'tour' },
       models: []
     };
   }
@@ -113,7 +113,8 @@
       glb: '', targetLengthM: 9, maxHeightM: 3.4, glbYawDeg: 90,
       desc: '', image: '', audio: '', voice: '', link: '', linkLabel: '', checkRadiusM: 0,
       animClip: '', animKeys: null,
-      boardImage: '', boardText: '', boardColor: '#ffd23f', boardWidthM: 4
+      boardImage: '', boardText: '', boardColor: '#ffd23f', boardWidthM: 4,
+      gamePoints: 0, gameAward: '', gameSay: '', autoSpeak: false, triggerRadiusM: 0, pickable: false
     };
   }
   function normalizeImported(cfg) {
@@ -147,6 +148,12 @@
       s.boardText = m.boardText || '';
       s.boardColor = m.boardColor || '#ffd23f';
       s.boardWidthM = +m.boardWidthM || 4;
+      s.gamePoints = +m.gamePoints || 0;
+      s.gameAward = m.gameAward || '';
+      s.gameSay = m.gameSay || '';
+      s.autoSpeak = !!m.autoSpeak;
+      s.triggerRadiusM = +m.triggerRadiusM || 0;
+      s.pickable = !!m.pickable;
       s.lat = (m.lat != null ? +m.lat : null);
       s.lon = (m.lon != null ? +m.lon : null);
       if (s.lat == null && m.bearingDeg != null && c.location) {
@@ -207,6 +214,12 @@
     if (m.boardText) s.boardText = m.boardText;
     if (m.boardColor) s.boardColor = m.boardColor;
     if (m.boardWidthM) s.boardWidthM = +m.boardWidthM;
+    if (m.gamePoints) s.gamePoints = +m.gamePoints;
+    if (m.gameAward) s.gameAward = m.gameAward;
+    if (m.gameSay) s.gameSay = m.gameSay;
+    if (m.autoSpeak) s.autoSpeak = true;
+    if (m.triggerRadiusM) s.triggerRadiusM = +m.triggerRadiusM;
+    if (m.pickable) s.pickable = true;
     return s;
   }
   function buildConfig(cfg, mode, opts) {
@@ -217,7 +230,8 @@
       checkRadiusM: (cfg.tour && cfg.tour.checkRadiusM) || 10,
       mapImage: resolveMapValue(cfg, mode, opts),
       mapBounds: (cfg.tour && cfg.tour.mapBounds) || null,
-      mapOpen: !cfg.tour || cfg.tour.mapOpen !== false
+      mapOpen: !cfg.tour || cfg.tour.mapOpen !== false,
+      type: (cfg.tour && cfg.tour.type === 'game') ? 'game' : 'tour'
     };
     if (cfg.tour && cfg.tour.subtitle) tour.subtitle = cfg.tour.subtitle;
     if (cfg.tour && cfg.tour.emoji) tour.emoji = cfg.tour.emoji;
@@ -432,6 +446,30 @@
     var auto = $('fMapAutoBounds').checked;
     ['fMinLat', 'fMaxLat', 'fMinLng', 'fMaxLng'].forEach(function (id) { $(id).disabled = auto; });
   }
+  function applyTourTypeUI() {
+    var isGame = !!(state.tour && state.tour.type === 'game');
+    var tb = $('typeBtnTour'), gb = $('typeBtnGame');
+    if (tb) {
+      tb.classList.toggle('active', !isGame);
+      if (!tb._typeWired) { tb._typeWired = true; tb.addEventListener('click', function () { setTourType('tour'); }); }
+    }
+    if (gb) {
+      gb.classList.toggle('active', isGame);
+      if (!gb._typeWired) { gb._typeWired = true; gb.addEventListener('click', function () { setTourType('game'); }); }
+    }
+    var gs = $('gameSettings');
+    if (gs) gs.hidden = !isGame;
+    if (document.querySelectorAll) {
+      document.querySelectorAll('.game-fields').forEach(function (n) { n.hidden = !isGame; });
+    }
+  }
+  function setTourType(tp) {
+    state.tour.type = tp;
+    applyTourTypeUI();
+    renderStops();
+    saveDraft();
+    if (typeof toast === 'function') toast(tp === 'game' ? '🎮 Game mode ON — හැම stop එකකම game fields පිරවන්න' : '🎉 Tour mode — game fields සැඟවී තියෙනවා');
+  }
   function syncTourForm() {
     $('fTourId').value = state.tour.id || '';
     $('fTourTitle').value = state.tour.title || '';
@@ -444,6 +482,7 @@
     var mb = state.tour.mapBounds;
     $('fMapAutoBounds').checked = !mb;
     toggleMapBoundsFields();
+    applyTourTypeUI();
     if (mb) {
       $('fMinLat').value = mb.minLat; $('fMaxLat').value = mb.maxLat;
       $('fMinLng').value = mb.minLng; $('fMaxLng').value = mb.maxLng;
@@ -480,7 +519,7 @@
   }
 
   // ---------- stops editor ----------
-  var NUM_FIELDS = ['lat', 'lon', 'yawDeg', 'targetLengthM', 'maxHeightM', 'glbYawDeg', 'checkRadiusM', 'boardWidthM'];
+  var NUM_FIELDS = ['lat', 'lon', 'yawDeg', 'targetLengthM', 'maxHeightM', 'glbYawDeg', 'checkRadiusM', 'boardWidthM', 'gamePoints', 'triggerRadiusM'];
   var FILE_FIELDS = [
     { key: 'glb', labelEn: 'GLB model', labelSi: 'GLB model', accept: '.glb,model/gltf-binary' },
     { key: 'board', labelEn: 'Board image (PNG/GIF, animated ok)', labelSi: 'බෝඩ් image එක (PNG/GIF, animated පුළුවන්)', accept: 'image/png,image/gif,image/webp,image/apng,image/*' },
@@ -525,6 +564,15 @@
         '<label>' + t('Board text (no image needed)', 'බෝඩ් text එක (image ඕනේ නැහැ)') + '<input type="text" class="f-boardtext" data-field="boardText" placeholder="Happy New Year · 50% OFF" value="' + esc(m.boardText || '') + '"></label>' +
         '<label>' + t('Board text color', 'Text පාට') + '<input type="color" class="f-boardcolor" data-field="boardColor" value="' + (m.boardColor || '#ffd23f') + '"></label>' +
         '<label>' + t('Board width (m)', 'බෝඩ් පළල (m)') + '<input type="number" step="any" min="0.5" class="f-boardwidth" data-field="boardWidthM" value="' + (m.boardWidthM || 4) + '"></label>' +
+        '<div class="game-fields" ' + ((state.tour && state.tour.type === 'game') ? '' : 'hidden') + '>' +
+        '<div class="game-fields-title">🎮 ' + t('Game — this stop', 'Game — මේ stop එක') + '</div>' +
+        '<label>' + t('Points for this stop', 'මේ stop එකේ points') + '<input type="number" min="0" step="any" class="f-gamepoints" data-field="gamePoints" value="' + (m.gamePoints || 0) + '"></label>' +
+        '<label>' + t('Award (🏆)', 'Award එක') + '<input type="text" class="f-gameaward" data-field="gameAward" placeholder="🏆 Gold Medal" value="' + esc(m.gameAward || '') + '"></label>' +
+        '<label>' + t('Character says on arrival', 'ළඟට ආපු ගමන් character කියන දේ') + '<input type="text" class="f-gamesay" data-field="gameSay" placeholder="ආයුබෝවන්! ..." value="' + esc(m.gameSay || '') + '"></label>' +
+        '<label>' + t('Trigger radius (m, 0 = stop radius)', 'Trigger දුර (m, 0 = stop දුර)') + '<input type="number" min="0" step="any" class="f-trigger" data-field="triggerRadiusM" value="' + (m.triggerRadiusM || 0) + '"></label>' +
+        '<label class="check-row"><input type="checkbox" class="f-autospeak" data-field="autoSpeak"' + (m.autoSpeak ? ' checked' : '') + '> ' + t('Character speaks automatically on arrival (🎙️ voice file above, or the text)', 'ළඟට ආපු ගමන් character auto කතා කරනවා (ඉහළ 🎙️ voice file එක, නැත්නම් text එක)') + '</label>' +
+        '<label class="check-row"><input type="checkbox" class="f-pickable" data-field="pickable"' + (m.pickable ? ' checked' : '') + '> ' + t('Collect by tapping the model in AR', 'AR එකේදි model එක tap කරලා collect කරනවා') + '</label>' +
+        '</div>' +
         '<label>' + t('Length target (m)', 'දිග target (m)') + '<input type="number" step="any" class="f-tlen" data-field="targetLengthM" value="' + (m.targetLengthM || '') + '"></label>' +
         '<label>' + t('Max height (m)', 'උස උපරිම max (m)') + '<input type="number" step="any" class="f-maxh" data-field="maxHeightM" value="' + (m.maxHeightM || '') + '"></label>' +
         '<label>' + t('Rotate GLB head', 'GLB හිස හරවන්න') + '<select class="f-gyaw" data-field="glbYawDeg">' + yawOpts + '</select></label>' +
@@ -604,13 +652,17 @@
     var head = card.querySelector('.stop-card-head');
     if (head) head.addEventListener('click', function () { selectStop(i, true); });
     card.querySelectorAll('[data-field]').forEach(function (el) {
-      el.addEventListener('input', function () {
+      var onFieldInput = function () {
         var field = el.getAttribute('data-field');
-        var v = el.value;
+        var v = el.type === 'checkbox' ? el.checked : el.value;
         state.models[i][field] = NUM_FIELDS.indexOf(field) >= 0 ? numOrNull(v) : v;
         if (field === 'name' || field === 'title') syncStopTabLabel(i);
         if (field.indexOf('board') === 0 && !state.models[i].glb && !files[i + ':glb']) loadPreviewForStop(i);
         saveDraft();
+      };
+      el.addEventListener('input', onFieldInput);
+      el.addEventListener('change', onFieldInput);
+      el.addEventListener('input', function () {
       });
       el.addEventListener('change', function () {
         var field = el.getAttribute('data-field');

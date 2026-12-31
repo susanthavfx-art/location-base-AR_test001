@@ -45,6 +45,10 @@
   var routeGroup = null, routeMesh = null;   // AR බිම් රේඛාව (worldGroup එකේ child)
   var leafletMap = null, leafletRouteLine = null, leafletUserMarker = null, leafletStopMarkers = [];
   var leafletFitted = false;
+  var GAME_MODE = false;        // tourCfg.type === 'game' නම් true
+  var LS_GAME = 'dinoAR.game.default';
+  var gameState = { points: 0, collected: {}, awards: [] };
+  var spokenIds = new Set();    // character කතා කරපු stops (ළඟින් ගියාම ආයෙත් arm වෙනවා)
   var mediaPlayer = (typeof Audio !== 'undefined') ? new Audio() : null;
   var mediaKind = null;
   var popupKind = null;           // media popup එකේ දැනට විවෘත kind එක         // 'audio' | 'voice' | null
@@ -142,7 +146,13 @@
       boardImage: m.boardImage || null,
       boardText: m.boardText || null,
       boardColor: m.boardColor || null,
-      boardWidthM: m.boardWidthM || 0
+      boardWidthM: m.boardWidthM || 0,
+      gamePoints: +m.gamePoints || 0,
+      gameAward: m.gameAward || null,
+      gameSay: m.gameSay || null,
+      autoSpeak: !!m.autoSpeak,
+      triggerRadiusM: +m.triggerRadiusM || 0,
+      pickable: !!m.pickable
     };
     });
   }
@@ -155,6 +165,9 @@
     tourCfg = cfg.tour || {};
     TOUR_ID = tourCfg.id || 'default';
     LS_VISITED = 'dinoAR.visited.' + TOUR_ID;
+    GAME_MODE = tourCfg.type === 'game';
+    LS_GAME = 'dinoAR.game.' + TOUR_ID;
+    loadGameState();
     CHECK_RADIUS = tourCfg.checkRadiusM || 10;
     visitedIds = new Set(loadVisitedIds());
     mapOpen = tourCfg.mapOpen !== false;
@@ -312,6 +325,7 @@
       faceDeg: faceDeg,
       fixedYawRad: fixedYawRad,
       heightM: model.height,
+      collected: !!(gameState.collected && gameState.collected[spec.id]),
       distance: Infinity,
       bearing: 0
     };
@@ -598,7 +612,7 @@
         var kScale = kPose.scale || 1;
         d.animG.scale.set(kScale, kScale, kScale);
       }
-      d.group.visible = dist <= RADIUS_M;
+      d.group.visible = dist <= RADIUS_M && !d.collected;
       if (d.group.visible && d.boardImg && d.boardDraw) { try { d.boardDraw(); } catch (e) {} }
       d.dino.update(t, i === selected && d.group.visible, dt);
     }
@@ -747,6 +761,8 @@
       while (o && o.userData.dinoIndex == null) o = o.parent;
       if (o && o.userData.dinoIndex != null) {
         selectDino(o.userData.dinoIndex);
+        var pd = dinos[o.userData.dinoIndex];
+        if (pd && pd.spec && pd.spec.pickable) claimGameStop(pd);
         return;
       }
     }
@@ -1342,6 +1358,76 @@
     if (fit || !leafletFitted) { fitLeafletBounds(); leafletFitted = true; }
   }
 
+  // ---------- game mode: points, awards, character auto-speak, tap-to-collect ----------
+  function loadGameState() {
+    gameState = { points: 0, collected: {}, awards: [] };
+    try {
+      var raw = localStorage.getItem(LS_GAME);
+      if (raw) {
+        var g = JSON.parse(raw);
+        if (g) {
+          gameState.points = +g.points || 0;
+          gameState.collected = g.collected || {};
+          gameState.awards = Array.isArray(g.awards) ? g.awards : [];
+        }
+      }
+    } catch (e) {}
+    updateGameHud();
+  }
+  function saveGameState() {
+    try { localStorage.setItem(LS_GAME, JSON.stringify(gameState)); } catch (e) {}
+  }
+  function updateGameHud() {
+    var hud = $('gameHud');
+    if (!hud) return;
+    hud.hidden = !GAME_MODE;
+    if (!GAME_MODE) return;
+    var p = $('gamePoints'), a = $('gameAwards');
+    if (p) p.textContent = '⭐ ' + fmt(gameState.points || 0, 0);
+    if (a) a.textContent = '🏆 ' + (gameState.awards ? gameState.awards.length : 0);
+  }
+  function claimGameStop(d) {
+    if (!GAME_MODE || !d || d.collected) return;
+    var spec = d.spec || {};
+    d.collected = true;
+    gameState.collected[d.id] = true;
+    var pts = +spec.gamePoints || 0;
+    gameState.points = (gameState.points || 0) + pts;
+    var aw = spec.gameAward || '';
+    var gotAward = false;
+    if (aw && gameState.awards.indexOf(aw) < 0) { gameState.awards.push(aw); gotAward = true; }
+    saveGameState();
+    updateGameHud();
+    d.group.visible = false;
+    var msg = pts > 0 ? ('⭐ +' + fmt(pts, 0) + ' points!') : '⭐ Collect කළා!';
+    if (gotAward) msg += '  🏆 ' + aw;
+    showToast(msg);
+  }
+  function gameSpeak(d) {
+    var idx = dinos.indexOf(d);
+    if (idx >= 0) selectDino(idx);
+    var spec = d.spec || {};
+    if (spec.voice) openMediaPopup('voice');
+    else if (spec.audio) openMediaPopup('audio');
+    else if (spec.gameSay || spec.desc) openMediaPopup('text');
+  }
+  function updateGameTriggers() {
+    if (!GAME_MODE) return;
+    dinos.forEach(function (d) {
+      if (!d || !isFinite(d.distance)) return;
+      var trig = (d.spec && d.spec.triggerRadiusM) || d.checkRadiusM || CHECK_RADIUS || 10;
+      if (d.distance <= trig) {
+        if (!spokenIds.has(d.id)) {
+          spokenIds.add(d.id);
+          if (d.spec && d.spec.autoSpeak) gameSpeak(d);
+          if (d.spec && !d.spec.pickable) claimGameStop(d);
+        }
+      } else if (d.distance > trig * 2) {
+        spokenIds.delete(d.id);
+      }
+    });
+  }
+
   // ---------- guided navigation: දුර නම් full-screen map එක, ලඟ නම් AR ----------
   function arEnterRadius(d) {
     var r = (d && d.checkRadiusM) || CHECK_RADIUS || 10;
@@ -1565,7 +1651,7 @@
     var nm = displayName(d);
     if (kind === 'text') {
       title.textContent = '📝 ' + nm;
-      var p = document.createElement('p'); p.className = 'popup-text'; p.textContent = spec.desc || '';
+      var p = document.createElement('p'); p.className = 'popup-text'; p.textContent = spec.gameSay || spec.desc || '';
       body.appendChild(p);
     } else if (kind === 'image') {
       title.textContent = '🖼️ ' + nm;
@@ -1867,7 +1953,7 @@
     updateDinos(t, dt);
     updateRouteGroupPos();
     frame++;
-    if (frame % 6 === 0) { updateFocusCard(); updateCompass(); updateTourUI(); }
+    if (frame % 6 === 0) { updateFocusCard(); updateCompass(); updateTourUI(); updateGameTriggers(); }
     if (frame % 30 === 0) { updateLocReadout(); maybeUpdateRoute(); }
     renderer.render(scene, camera);
   }
@@ -1927,6 +2013,9 @@
     toggleMap: toggleMap,
     buildMinimap: buildMinimap,
     getRoute: function () { return routeCache; },
+    getGame: function () { return gameState; },
+    claimGameStop: claimGameStop,
+    updateGameTriggers: updateGameTriggers,
     maybeUpdateRoute: maybeUpdateRoute,
     leafletMap: function () { return leafletMap; }
   };

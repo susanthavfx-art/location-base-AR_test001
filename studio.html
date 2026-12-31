@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4f2fa">
   <title>Tour Studio — Event AR හදන්න (Creator)</title>
   <link rel="stylesheet" href="css/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/studio.css?v=20261230-14">
+  <link rel="stylesheet" href="css/studio.css?v=20261230-15">
 </head>
 <body>
   <header class="studio-head">
@@ -52,6 +52,13 @@
         <button id="tabBtnLessons" type="button" class="tool-tab" data-tab="lessons">📚 Lessons</button>
       </div>
       <div id="toolTabTour" class="tool-tab-page">
+      <div class="type-chooser" role="radiogroup" aria-label="What are you making?">
+        <button id="typeBtnTour" type="button" class="type-card active">🎉 Tour / Event<small data-en="Show models, ads & boards at places" data-si="තැන්වල models, ads & boards පෙන්වනවා">තැන්වල models, ads & boards පෙන්වනවා</small></button>
+        <button id="typeBtnGame" type="button" class="type-card">🎮 Game<small data-en="Route, speaking characters, points & awards" data-si="Route එක, කතා කරන characters, points & awards">Route එක, කතා කරන characters, points & awards</small></button>
+      </div>
+      <div id="gameSettings" class="game-settings" hidden>
+        <p class="hint" data-en="Game mode ON: visitors follow the route to the next point, the character there speaks when they get close, and each stop can award points / a trophy — tap the model in AR to collect it when it's set as pickable." data-si="Game mode ON: අමුත්තා route එක දිගේ ඊළඟ point එකට යනවා, එතන ඉන්න character එක ළඟට ආපු ගමන් කතා කරනවා, හැම stop එකකින්ම points / trophy එකක් ලැබෙන්න පුළුවන් — pickable කරපු model එක AR එකේදි tap කරලා collect කරනවා.">Game mode ON: අමුත්තා route එක දිගේ ඊළඟ point එකට යනවා, එතන ඉන්න character එක ළඟට ආපු ගමන් කතා කරනවා, හැම stop එකකින්ම points / trophy එකක් ලැබෙන්න පුළුවන් — pickable කරපු model එක AR එකේදි tap කරලා collect කරනවා.</p>
+      </div>
       <div class="form-grid">
         <label data-en="Tour ID (?t= in the link)" data-si="Tour ID (link එකේ ?t= එක)">Tour ID (link එකේ ?t= එක)
           <input id="fTourId" type="text" placeholder="yakkaduwa-demo">
@@ -233,6 +240,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
   <script src="js/vendor/leaflet/leaflet.js"></script>
-  <script src="js/studio.js?v=20261230-18"></script>
+  <script src="js/studio.js?v=20261230-19"></script>
 </body>
 </html>
