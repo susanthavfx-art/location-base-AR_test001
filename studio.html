@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4f2fa">
   <title>Tour Studio — Event AR හදන්න (Creator)</title>
   <link rel="stylesheet" href="css/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/studio.css?v=20261230-16">
+  <link rel="stylesheet" href="css/studio.css?v=20261230-17">
 </head>
 <body>
   <header class="studio-head">
@@ -65,6 +65,10 @@
         <label data-en="🧍 Guide character (.glb) — stands at every stop" data-si="🧍 Guide character එක (.glb) — හැම stop එකකම ඉන්නවා">🧍 Guide character (.glb) — හැම stop එකකම ඉන්නවා
           <input id="fGuideFile" type="file" accept=".glb,model/gltf-binary">
         </label>
+        <div class="guide-char-row">
+          <button id="btnRemoveGuide" type="button" class="btn ghost small" hidden data-en="🗑️ Remove character" data-si="🗑️ Character අයින් කරන්න">🗑️ Character අයින් කරන්න</button>
+        </div>
+        <label class="check-row"><input type="checkbox" id="fTalkingAnim" checked> <span data-en="🎙️ Talking animation — jaw/head moves while the guide speaks" data-si="🎙️ Talking animation — guide කතා කරනකොට jaw/head හෙලවෙනවා">🎙️ Talking animation — guide කතා කරනකොට jaw/head හෙලවෙනවා</span></label>
         <div id="guideFileName" class="file-name" data-en="No character chosen — stops without their own model show the procedural figure" data-si="Character එකක් තෝරා නැහැ — තමන්ගේ model එක නැති stop වලට සාමාන්‍ය figure එක පෙන්වනවා">Character එකක් තෝරා නැහැ — තමන්ගේ model එක නැති stop වලට සාමාන්‍ය figure එක පෙන්වනවා</div>
       </div>
       <div class="form-grid">
@@ -248,6 +252,6 @@
   <script src="js/config.js"></script>
   <script src="js/supabase-config.js"></script>
   <script src="js/vendor/leaflet/leaflet.js"></script>
-  <script src="js/studio.js?v=20261230-21"></script>
+  <script src="js/studio.js?v=20261230-22"></script>
 </body>
 </html>

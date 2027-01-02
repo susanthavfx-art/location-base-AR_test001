@@ -47,6 +47,7 @@
   var leafletFitted = false;
   var GAME_MODE = false;        // tourCfg.type === 'game' නම් true
   var GUIDE_MODE = false;       // tourCfg.type === 'guide' නම් true
+  var GUIDE_TALKING = false;    // guide කතා කරනකොට jaw/head හෙලවෙනවාද (tourCfg.talkingAnim)
   var LS_GAME = 'dinoAR.game.default';
   var gameState = { points: 0, collected: {}, awards: [] };
   var spokenIds = new Set();    // character කතා කරපු stops (ළඟින් ගියාම ආයෙත් arm වෙනවා)
@@ -173,6 +174,7 @@
     LS_VISITED = 'dinoAR.visited.' + TOUR_ID;
     GAME_MODE = tourCfg.type === 'game';
     GUIDE_MODE = tourCfg.type === 'guide';
+    GUIDE_TALKING = GUIDE_MODE && tourCfg.talkingAnim !== false;
     LS_GAME = 'dinoAR.game.' + TOUR_ID;
     loadGameState();
     CHECK_RADIUS = tourCfg.checkRadiusM || 10;
@@ -521,6 +523,15 @@
       model.group.remove(fallback.group);
       model.group.add(animG);
       entry.animG = animG;
+      if (spec.guideFit) {
+        scene.traverse(function (o) {
+          if (!o.isBone) return;
+          if (!entry.talkJaw && /jaw|chin|mouth/i.test(o.name || '')) entry.talkJaw = o;
+          if (!entry.talkHead && /head|neck/i.test(o.name || '')) entry.talkHead = o;
+        });
+        if (entry.talkJaw) entry.talkJawBaseX = entry.talkJaw.rotation.x || 0;
+        if (entry.talkHead) entry.talkHeadBaseX = entry.talkHead.rotation.x || 0;
+      }
       entry.animKeys = (spec.animKeys && Array.isArray(spec.animKeys.keys) && spec.animKeys.keys.length) ? spec.animKeys : null;
       model.loaded = true;
       model.height = size.y * s;
@@ -1454,6 +1465,22 @@
     });
   }
 
+  // 🎙️ guide කතා කරනකොට jaw/head හෙලවෙනවා (procedural talking animation)
+  var talkAmt = 0;
+  function updateTalkingAnimation(t) {
+    var speaking = GUIDE_TALKING && mediaPlayer && !mediaPlayer.paused && (mediaKind === 'voice' || mediaKind === 'audio');
+    talkAmt += ((speaking ? 1 : 0) - talkAmt) * 0.25;
+    var env = 0;
+    if (talkAmt > 0.01) {
+      env = clamp((Math.sin(t * 11.0) + 0.6 * Math.sin(t * 23.7 + 1.3)) / 1.6, 0, 1);
+    }
+    var d = (selected >= 0 && selected < dinos.length) ? dinos[selected] : null;
+    if (!d) return;
+    var active = speaking && talkAmt > 0.01;
+    if (d.talkJaw) d.talkJaw.rotation.x = (d.talkJawBaseX || 0) + (active ? talkAmt * env * 0.45 : 0);
+    if (d.talkHead) d.talkHead.rotation.x = (d.talkHeadBaseX || 0) + (active ? talkAmt * (0.05 * Math.sin(t * 2.1) + env * 0.04) : 0);
+  }
+
   // ---------- guided navigation: දුර නම් full-screen map එක, ලඟ නම් AR ----------
   function arEnterRadius(d) {
     var r = (d && d.checkRadiusM) || CHECK_RADIUS || 10;
@@ -2035,6 +2062,7 @@
     updateCamera(dt);
     updateDinos(t, dt);
     updateRouteGroupPos();
+    updateTalkingAnimation(t);
     frame++;
     if (frame % 6 === 0) { updateFocusCard(); updateCompass(); updateTourUI(); updateGameTriggers(); }
     if (frame % 30 === 0) { updateLocReadout(); maybeUpdateRoute(); }
@@ -2099,6 +2127,8 @@
     getGame: function () { return gameState; },
     claimGameStop: claimGameStop,
     openMediaPopup: openMediaPopup,
+    toggleMedia: toggleMedia,
+    updateTalkingAnimation: updateTalkingAnimation,
     updateGameTriggers: updateGameTriggers,
     maybeUpdateRoute: maybeUpdateRoute,
     leafletMap: function () { return leafletMap; }

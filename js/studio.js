@@ -102,7 +102,7 @@
     return {
       location: { lat: 7.08839, lon: 79.92019 },
       radiusM: 80, yawOffsetDeg: 0, mirror: false, invertPitch: false, smooth: 0.22,
-      tour: { id: 'my-tour', title: 'ඔබේ වීදියේ ඩයිනොසර්', subtitle: '', emoji: '', checkRadiusM: 10, mapImage: '', mapBounds: null, mapOpen: true, type: 'tour' },
+      tour: { id: 'my-tour', title: 'ඔබේ වීදියේ ඩයිනොසර්', subtitle: '', emoji: '', checkRadiusM: 10, mapImage: '', mapBounds: null, mapOpen: true, type: 'tour', talkingAnim: true },
       models: []
     };
   }
@@ -252,7 +252,8 @@
       mapBounds: (cfg.tour && cfg.tour.mapBounds) || null,
       mapOpen: !cfg.tour || cfg.tour.mapOpen !== false,
       type: (cfg.tour && ['game', 'guide'].indexOf(cfg.tour.type) >= 0) ? cfg.tour.type : 'tour',
-      guideGlb: resolveGuideValue(cfg, mode, opts)
+      guideGlb: resolveGuideValue(cfg, mode, opts),
+      talkingAnim: !cfg.tour || cfg.tour.talkingAnim !== false
     };
     if (cfg.tour && cfg.tour.subtitle) tour.subtitle = cfg.tour.subtitle;
     if (cfg.tour && cfg.tour.emoji) tour.emoji = cfg.tour.emoji;
@@ -518,6 +519,7 @@
     }
     updateMapFileName();
     updateGuideFileName();
+    var ta = $('fTalkingAnim'); if (ta) ta.checked = !(state.tour && state.tour.talkingAnim === false);
   }
   function updateGuideFileName() {
     var el = $('guideFileName');
@@ -526,6 +528,8 @@
     if (f) el.textContent = '🧍 ' + f.name;
     else if (state.tour && state.tour.guideGlb) el.textContent = '🧍 ' + shortPath(state.tour.guideGlb);
     else el.textContent = 'Character එකක් තෝරා නැහැ — තමන්ගේ model එක නැති stop වලට සාමාන්‍ය figure එක පෙන්වනවා';
+    var rb = $('btnRemoveGuide');
+    if (rb) rb.hidden = !(f || (state.tour && state.tour.guideGlb));
   }
   function updateMapFileName() {
     var el = $('mapFileName');
@@ -542,6 +546,7 @@
     state.tour.emoji = $('fTourEmoji').value;
     state.tour.checkRadiusM = numOrNull($('fCheckRadius').value) || 10;
     state.tour.mapOpen = $('fMapOpen').checked;
+    state.tour.talkingAnim = $('fTalkingAnim').checked;
     var la = numOrNull($('fBaseLat').value), lo = numOrNull($('fBaseLon').value);
     if (la != null && lo != null) state.location = { lat: la, lon: lo };
     if ($('fMapAutoBounds').checked) {
@@ -2049,6 +2054,16 @@
     $('fGuideFile').addEventListener('change', function () {
       var f = this.files && this.files[0];
       if (f) { files['guide'] = f; updateGuideFileName(); saveDraft(); loadPreviewForStop(selectedStop); }
+    });
+    var btnRemoveGuide = $('btnRemoveGuide');
+    if (btnRemoveGuide) btnRemoveGuide.addEventListener('click', function () {
+      delete files['guide'];
+      state.tour.guideGlb = '';
+      var gi = $('fGuideFile'); if (gi) gi.value = '';
+      updateGuideFileName();
+      saveDraft();
+      loadPreviewForStop(selectedStop);
+      if (typeof toast === 'function') toast('🗑️ Guide character අයින් කළා');
     });
     $('btnBaseGps').addEventListener('click', function () {
       captureGps(function (lat, lon) {
